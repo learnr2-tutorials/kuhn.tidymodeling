@@ -1,0 +1,70 @@
+Package: kuhn.tidymodeling
+Title: Tutorials for Tidy Modeling with R
+Version: 0.1.0
+Authors@R:
+    c(
+    person(given = "David",
+           family = "Kane",
+           role = c("aut", "cre", "cph"),
+           email = "dave.kane@gmail.com",
+           comment = c(ORCID = "0000-0002-6660-3934")))
+Description: Collection of tutorials, one per chapter, accompanying 'Tidy
+    Modeling with R' (1st edition, online version 1.0.0, 2023) by Max Kuhn
+    and Julia Silge. Students work through each chapter's tidymodels
+    workflows, feature engineering, resampling, hyperparameter tuning,
+    model explainability, stacking, and inferential modeling in R, using AI
+    to build an analysis in their own Quarto document. Built with the
+    'learnr2' package.
+Depends: R (>= 4.1.0)
+License: MIT + file LICENSE
+Copyright: See file inst/COPYRIGHTS for passages adapted from 'Tidy
+    Modeling with R', which is under CC BY-NC-SA 4.0.
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Config/testthat/edition: 3
+BugReports: https://github.com/learnr2-tutorials/kuhn.tidymodeling/issues
+URL: https://learnr2-tutorials.github.io/kuhn.tidymodeling/, https://github.com/learnr2-tutorials/kuhn.tidymodeling
+Imports:
+    learnr2
+Suggests:
+    DALEXtra,
+    applicable,
+    baguette,
+    beans,
+    bestNormalize,
+    broom,
+    corrr,
+    dials,
+    discrim,
+    earth,
+    embed,
+    finetune,
+    ggforce,
+    glmnet,
+    infer,
+    kernlab,
+    knitr,
+    lme4,
+    modeldata,
+    multilevelmod,
+    patchwork,
+    poissonreg,
+    probably,
+    quarto,
+    ranger,
+    rlang,
+    rpart,
+    rules,
+    scales,
+    stacks,
+    testthat,
+    textrecipes,
+    themis,
+    tidymodels,
+    tidyr,
+    tidyverse,
+    tune,
+    workflowsets
+SystemRequirements: Quarto command line tool
+    (https://github.com/quarto-dev/quarto-cli).
+Config/roxygen2/version: 8.1.2

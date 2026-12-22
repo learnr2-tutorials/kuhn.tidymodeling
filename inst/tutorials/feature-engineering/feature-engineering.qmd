@@ -1,0 +1,1443 @@
+---
+title: "Feature Engineering with recipes"
+subtitle: "Defining preprocessing steps, encoding categorical predictors, modeling interactions and nonlinear splines, and tidying recipes inside workflows."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 8
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(patchwork)
+library(themis)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 8: Feature Engineering with recipes](https://www.tmwr.org/recipes.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to bundle preprocessing transformations into reusable recipe specifications, encode rare and multi-level categorical predictors without information leakage, and capture interaction effects, nonlinear spatial splines, and principal components inside model workflows.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `feature-engineering`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Feature Engineering with recipes"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named feature-engineering. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Feature Engineering with recipes\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Feature engineering reformats predictor values—through logarithmic scaling, indicator encoding, ratios, splines, or dimensionality reduction—so that models can represent key signal cleanly without being distorted by skewed units or redundant columns.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[patchwork](https://patchwork.data-imaginist.com/)**, **[themis](https://themis.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, patchwork, themis, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(patchwork)
+library(themis)
+library(scales)
+```
+
+###
+
+Loading **tidymodels** attaches **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[rsample](https://rsample.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, **[broom](https://broom.tidymodels.org/)**, and **[modeldata](https://modeldata.tidymodels.org/)**, giving you both the `ames` housing dataset and the core preprocessing grammar in a single step.
+
+## Building recipes and encoding categorical predictors
+
+In base R, a formula simultaneously assigns outcome and predictor roles, transforms variables inline, and expands factors into a numeric design matrix. **recipes** decouples those tasks into an explicit, sequential specification estimated strictly on the training split so that identical transformations apply safely to new homes without information leakage.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that loads `ames` from **modeldata**, replaces `Sale_Price` with its base-10 logarithm, creates an 80/20 split stratified on `Sale_Price` with random seed `502` into `ames_train` and `ames_test`, and summarizes `ames_train` with `n_train`, `n_test`, `n_neighborhoods` (number of factor levels in `Neighborhood`), `n_bldg_types` (number of factor levels in `Bldg_Type`), and `mean_log_price`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads ames from modeldata, replaces Sale_Price with its base-10 logarithm, creates an 80/20 split stratified on Sale_Price with random seed 502 into ames_train and ames_test, and summarizes ames_train with n_train, n_test, n_neighborhoods (number of factor levels in Neighborhood), n_bldg_types (number of factor levels in Bldg_Type), and mean_log_price. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-1-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+ames_train |>
+  summarize(
+    n_train = n(),
+    n_test = nrow(ames_test),
+    n_neighborhoods = nlevels(Neighborhood),
+    n_bldg_types = nlevels(Bldg_Type),
+    mean_log_price = mean(Sale_Price)
+  )
+```
+
+###
+
+Stratified 80/20 splitting assigns `2,342` homes to `ames_train` and `588` homes to `ames_test`, with `29` declared `Neighborhood` levels, `5` `Bldg_Type` levels, and a mean logged sale price of `5.22` (roughly \$166,000 on the original dollar scale).
+
+### Exercise 2
+
+Replace the code in that chunk so that after creating `ames_train` and `ames_test` with random seed `502`, it defines a recipe `simple_ames` predicting `Sale_Price` from `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, and `Bldg_Type` using `ames_train` that takes the base-10 logarithm of `Gr_Liv_Area` and converts all nominal predictors to dummy variables, then displays the tidy step summary of `simple_ames`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that after creating ames_train and ames_test with random seed 502, it defines a recipe simple_ames predicting Sale_Price from Neighborhood, Gr_Liv_Area, Year_Built, and Bldg_Type using ames_train that takes the base-10 logarithm of Gr_Liv_Area and converts all nominal predictors to dummy variables, then displays the tidy step summary of simple_ames. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-2-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+simple_ames <- recipe(
+  Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type,
+  data = ames_train
+) |>
+  step_log(Gr_Liv_Area, base = 10) |>
+  step_dummy(all_nominal_predictors())
+
+tidy(simple_ames)
+```
+
+###
+
+Both row 1 (`log`) and row 2 (`dummy`) show `trained = FALSE` because creating a recipe only inspects `ames_train` to record column names, roles, and data types without executing any transformations yet.
+
+### Exercise 3
+
+Replace the code in that chunk so that it attaches `simple_ames` and an ordinary linear regression specification (`lm` engine) to a **workflows** object `lm_wflow`, fits `lm_wflow` on `ames_train` as `lm_fit`, and binds `Neighborhood`, `Bldg_Type`, and actual `Sale_Price` for the first 5 rows of `ames_test` to their predicted `.pred` values (suppressing warnings on the chunk). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it attaches simple_ames and an ordinary linear regression specification (lm engine) to a workflows object lm_wflow, fits lm_wflow on ames_train as lm_fit, and binds Neighborhood, Bldg_Type, and actual Sale_Price for the first 5 rows of ames_test to their predicted .pred values (suppressing warnings on the chunk). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-3-answer
+#| echo: true
+#| warning: false
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+simple_ames <- recipe(
+  Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type,
+  data = ames_train
+) |>
+  step_log(Gr_Liv_Area, base = 10) |>
+  step_dummy(all_nominal_predictors())
+
+lm_wflow <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(simple_ames)
+
+lm_fit <- fit(lm_wflow, ames_train)
+
+bind_cols(
+  ames_test |> slice(1:5) |> select(Neighborhood, Bldg_Type, Sale_Price),
+  predict(lm_fit, ames_test |> slice(1:5))
+)
+```
+
+###
+
+Fitting the workflow prepares the recipe and estimates least squares weights on `ames_train`, then applies the identical base-10 log and dummy transformations to `ames_test` to produce predictions like `5.08` against `5.02` in `North_Ames` and `5.28` against `5.28` in `Gilbert`.
+
+### Exercise 4
+
+Replace the code in that chunk so that it extracts the fitted parsnip model from `lm_fit`, tidies its regression table, and filters out the `Neighborhood` indicator rows to inspect the intercept, `Gr_Liv_Area`, `Year_Built`, and the four `Bldg_Type` dummy coefficients. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it extracts the fitted parsnip model from lm_fit, tidies its regression table, and filters out the Neighborhood indicator rows to inspect the intercept, Gr_Liv_Area, Year_Built, and the four Bldg_Type dummy coefficients. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-4-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+simple_ames <- recipe(
+  Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type,
+  data = ames_train
+) |>
+  step_log(Gr_Liv_Area, base = 10) |>
+  step_dummy(all_nominal_predictors())
+
+lm_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(simple_ames) |>
+  fit(ames_train)
+
+lm_fit |>
+  extract_fit_parsnip() |>
+  tidy() |>
+  filter(!str_starts(term, "Neighborhood"))
+```
+
+###
+
+Holding neighborhood and construction year (`0.00200` log-10 units per year, $t = 17.1$) fixed, logged `Gr_Liv_Area` has an elasticity of `0.620` ($t = 43.2$), while every non-single-family `Bldg_Type` carries a negative offset relative to `OneFam`, led by `Bldg_Type_Duplex` (`-0.101`) and `Bldg_Type_Twnhs` (`-0.100`).
+
+### Exercise 5
+
+Why must feature engineering steps estimate statistics strictly from `ames_train`? Replace the code in that chunk so that it fits a linear workflow with a recipe normalizing `Gr_Liv_Area` and `Year_Built` (step ID `"norm"`), extracts the estimated recipe, widens the learned training mean and standard deviation (`train_mean` and `train_sd`), and joins them to `ames_test`'s own `test_mean` and `test_sd`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-5
+#| echo: false
+learnr2::question(
+  "Why must feature engineering steps estimate statistics strictly from ames_train? Replace the code in that chunk so that it fits a linear workflow with a recipe normalizing Gr_Liv_Area and Year_Built (step ID \"norm\"), extracts the estimated recipe, widens the learned training mean and standard deviation (train_mean and train_sd), and joins them to ames_test's own test_mean and test_sd. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-5-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+norm_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(Sale_Price ~ Gr_Liv_Area + Year_Built, data = ames_train) |>
+      step_normalize(all_numeric_predictors(), id = "norm")
+  ) |>
+  fit(ames_train)
+
+norm_fit |>
+  extract_recipe(estimated = TRUE) |>
+  tidy(id = "norm") |>
+  pivot_wider(names_from = statistic, values_from = value, names_prefix = "train_") |>
+  left_join(
+    tibble(
+      terms = c("Gr_Liv_Area", "Year_Built"),
+      test_mean = c(mean(ames_test$Gr_Liv_Area), mean(ames_test$Year_Built)),
+      test_sd = c(sd(ames_test$Gr_Liv_Area), sd(ames_test$Year_Built))
+    ),
+    by = "terms"
+  )
+```
+
+###
+
+The estimated recipe stores `train_mean = 1,495` sq ft and `train_sd = 501` sq ft for `Gr_Liv_Area` rather than `ames_test`'s `1,520` and `524`, ensuring that test observations—even a single new house predicted in production—are standardized with training parameters and zero data leakage.
+
+### Exercise 6
+
+Replace the code in that chunk so that it counts all factor levels of `Neighborhood` (including zero-count levels) in `ames_train` (`n_train`) and `ames_test` (`n_test`), joins the two tables, computes each neighborhood's training share `train_pct`, and filters to neighborhoods at or below 1% (`0.01`) of `ames_train`, ordered from fewest training homes to most. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts all factor levels of Neighborhood (including zero-count levels) in ames_train (n_train) and ames_test (n_test), joins the two tables, computes each neighborhood's training share train_pct, and filters to neighborhoods at or below 1% (0.01) of ames_train, ordered from fewest training homes to most. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-6-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+ames_train |>
+  count(Neighborhood, name = "n_train", .drop = FALSE) |>
+  left_join(
+    ames_test |> count(Neighborhood, name = "n_test", .drop = FALSE),
+    by = "Neighborhood"
+  ) |>
+  mutate(train_pct = n_train / sum(n_train)) |>
+  filter(train_pct <= 0.01) |>
+  arrange(n_train)
+```
+
+###
+
+Seven `Neighborhood` levels represent 1% or less of `ames_train`: `Hayden_Lake` has `0` homes (producing an all-zero dummy column and rank-deficient design matrix), `Landmark` (`1` home) and `Green_Hills` (`2` homes) have `0` test homes, and `Blueste` (`7`), `Greens` (`7`), `Veenker` (`16`), and `Northpark_Villa` (`19`) sit well under `24` homes.
+
+### Exercise 7
+
+Replace the code in that chunk so that it amends `simple_ames` to pool `Neighborhood` levels occurring in 1% or less of `ames_train` into `"other"` (with step ID `"other_hood"`) prior to dummy encoding, fits the linear regression workflow on `ames_train`, extracts the estimated recipe, and summarizes `n_retained` alongside the comma-joined names of the `pooled_levels` excluded from the retained set. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it amends simple_ames to pool Neighborhood levels occurring in 1% or less of ames_train into \"other\" (with step ID \"other_hood\") prior to dummy encoding, fits the linear regression workflow on ames_train, extracts the estimated recipe, and summarizes n_retained alongside the comma-joined names of the pooled_levels excluded from the retained set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-7-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+pooled_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(
+      Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type,
+      data = ames_train
+    ) |>
+      step_log(Gr_Liv_Area, base = 10) |>
+      step_other(Neighborhood, threshold = 0.01, id = "other_hood") |>
+      step_dummy(all_nominal_predictors())
+  ) |>
+  fit(ames_train)
+
+retained_tbl <- pooled_fit |>
+  extract_recipe(estimated = TRUE) |>
+  tidy(id = "other_hood")
+
+tibble(
+  n_retained = nrow(retained_tbl),
+  pooled_levels = str_c(
+    setdiff(levels(ames_train$Neighborhood), retained_tbl$retained),
+    collapse = ", "
+  )
+)
+```
+
+###
+
+Pooling at the 1% threshold retains `22` common neighborhoods and collapses all `7` sparse or empty levels (`Veenker`, `Northpark_Villa`, `Blueste`, `Greens`, `Green_Hills`, `Landmark`, and `Hayden_Lake`) into a single `"other"` category (`52` training homes combined), eliminating the rank-deficiency warning.
+
+### Exercise 8
+
+Why does standard dummy encoding omit the first factor level (`OneFam`) of five-level `Bldg_Type`, whereas one-hot encoding creates all five binary columns? Replace the code in that chunk so that it takes one example row of each `Bldg_Type` from `ames_train` and prints the encoded table from standard dummy encoding followed by one-hot encoding with `row_sum` added across the five `Bldg_Type_` columns. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-8
+#| echo: false
+learnr2::question(
+  "Why does standard dummy encoding omit the first factor level (OneFam) of five-level Bldg_Type, whereas one-hot encoding creates all five binary columns? Replace the code in that chunk so that it takes one example row of each Bldg_Type from ames_train and prints the encoded table from standard dummy encoding followed by one-hot encoding with row_sum added across the five Bldg_Type_ columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-8-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+sample_bldg <- ames_train |>
+  group_by(Bldg_Type) |>
+  slice(1) |>
+  ungroup() |>
+  select(Bldg_Type)
+
+bind_cols(
+  sample_bldg,
+  recipe(~ Bldg_Type, data = ames_train) |>
+    step_dummy(Bldg_Type) |>
+    prep() |>
+    bake(new_data = sample_bldg)
+)
+
+bind_cols(
+  sample_bldg,
+  recipe(~ Bldg_Type, data = ames_train) |>
+    step_dummy(Bldg_Type, one_hot = TRUE) |>
+    prep() |>
+    bake(new_data = sample_bldg)
+) |>
+  mutate(row_sum = rowSums(pick(starts_with("Bldg_Type_"))))
+```
+
+###
+
+Standard dummy encoding represents `OneFam` as zeros across the four remaining columns (`Bldg_Type_TwoFmCon` through `Bldg_Type_TwnhsE`), whereas one-hot encoding produces five columns whose `row_sum` equals `1` in every row—creating an exact linear dependency with the model's intercept column in ordinary least squares.
+
+### Exercise 9
+
+Replace the code in that chunk so that it evaluates test-set `rmse` and `rsq` on `ames_test` for both the unpooled `Neighborhood` linear workflow (`29` factor levels) and the 1%-threshold pooled `Neighborhood` workflow (`22` retained levels plus `"other"`), suppressed for rank-deficiency warnings on the unpooled fit. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it evaluates test-set rmse and rsq on ames_test for both the unpooled Neighborhood linear workflow (29 factor levels) and the 1%-threshold pooled Neighborhood workflow (22 retained levels plus \"other\"), suppressed for rank-deficiency warnings on the unpooled fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-9-answer
+#| echo: true
+#| warning: false
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+unpooled_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type, data = ames_train) |>
+      step_log(Gr_Liv_Area, base = 10) |>
+      step_dummy(all_nominal_predictors())
+  ) |>
+  fit(ames_train)
+
+pooled_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type, data = ames_train) |>
+      step_log(Gr_Liv_Area, base = 10) |>
+      step_other(Neighborhood, threshold = 0.01) |>
+      step_dummy(all_nominal_predictors())
+  ) |>
+  fit(ames_train)
+
+eval_metrics <- metric_set(rmse, rsq)
+
+bind_rows(
+  predict(unpooled_fit, ames_test) |>
+    bind_cols(ames_test |> select(Sale_Price)) |>
+    eval_metrics(truth = Sale_Price, estimate = .pred) |>
+    mutate(recipe = "Unpooled (29 levels)"),
+  predict(pooled_fit, ames_test) |>
+    bind_cols(ames_test |> select(Sale_Price)) |>
+    eval_metrics(truth = Sale_Price, estimate = .pred) |>
+    mutate(recipe = "Pooled at 1% (22 + other)")
+) |>
+  select(recipe, .metric, .estimate)
+```
+
+###
+
+Pooling rare neighborhoods preserves test accuracy (`rmse = 0.0769` and `rsq = 0.822` versus `0.0764` and `0.824` unpooled) while trimming six near-empty indicator columns and guaranteeing a full-rank model matrix even when rare neighborhoods appear only on one side of a split.
+
+### Exercise 10
+
+Replace the code in that chunk with a horizontal bar chart of `Neighborhood` counts in `ames_train` ordered by frequency, adding a dashed vertical line at 1% of the `ames_train` row count (`23.42` homes), matching Figure 8.1 of the chapter. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk with a horizontal bar chart of Neighborhood counts in ames_train ordered by frequency, adding a dashed vertical line at 1% of the ames_train row count (23.42 homes), matching Figure 8.1 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-10-answer
+#| echo: true
+#| fig-alt: "Horizontal bar chart of home counts across 29 neighborhoods in the Ames training set ordered from smallest to largest, with a dashed vertical cutoff at 23.4 homes (1%). North_Ames tops the distribution at over 350 homes while seven rare neighborhoods including Hayden_Lake, Landmark, and Green_Hills sit left of the 1% threshold."
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+ames_train |>
+  count(Neighborhood, .drop = FALSE) |>
+  mutate(Neighborhood = fct_reorder(Neighborhood, n)) |>
+  ggplot(aes(x = n, y = Neighborhood)) +
+  geom_col() +
+  geom_vline(xintercept = 0.01 * nrow(ames_train), linetype = "dashed", color = "firebrick") +
+  labs(x = "Training Set Homes", y = NULL)
+```
+
+###
+
+`North_Ames` dominates the training set with over `350` properties, whereas the bottom tail drops off sharply into neighborhoods with fewer than `24` homes where individual indicator slopes have wide standard errors or zero support.
+
+### Exercise 11
+
+Improve the `Neighborhood` frequency chart so it is publication-ready: clean underscores out of neighborhood labels, color bars by whether each neighborhood is retained (`> 1%`) or pooled into `"other"` (`<= 1%`, 7 neighborhoods), add a labeled dashed 1% cutoff (`23.4` homes), format x-axis counts with commas, apply a minimal theme, and write an informative title, subtitle, and source caption citing `modeldata::ames`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-11
+#| echo: false
+learnr2::question(
+  "Improve the Neighborhood frequency chart so it is publication-ready: clean underscores out of neighborhood labels, color bars by whether each neighborhood is retained (> 1%) or pooled into \"other\" (<= 1%, 7 neighborhoods), add a labeled dashed 1% cutoff (23.4 homes), format x-axis counts with commas, apply a minimal theme, and write an informative title, subtitle, and source caption citing modeldata::ames. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-11-answer
+#| echo: true
+#| fig-alt: "Polished horizontal bar chart of training-set home counts across 29 Ames neighborhoods colored by 1% recipe pooling status. Twenty-two neighborhoods above 23.4 homes (led by North Ames with 354 homes) are retained as individual dummy indicators, while the bottom seven neighborhoods from Northpark Villa (19) down to Hayden Lake (0) are highlighted as pooled into the catch-all other category."
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+cutoff <- 0.01 * nrow(ames_train)
+
+ames_train |>
+  count(Neighborhood, .drop = FALSE) |>
+  mutate(
+    label = str_replace_all(as.character(Neighborhood), "_", " "),
+    label = fct_reorder(label, n),
+    status = if_else(
+      n <= cutoff,
+      "Pooled into 'other' (<= 1%)",
+      "Retained as own indicator (> 1%)"
+    )
+  ) |>
+  ggplot(aes(x = n, y = label, fill = status)) +
+  geom_col(width = 0.78) +
+  geom_vline(xintercept = cutoff, linetype = "dashed", color = "#B22222", linewidth = 0.7) +
+  scale_x_continuous(labels = label_comma(), expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(
+    values = c(
+      "Pooled into 'other' (<= 1%)" = "#D95F02",
+      "Retained as own indicator (> 1%)" = "#2B5C8F"
+    )
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(legend.position = "top", panel.grid.major.y = element_blank()) +
+  labs(
+    title = "Sparse Ames Neighborhoods Targeted by step_other(threshold = 0.01)",
+    subtitle = "7 of 29 factor levels fall at or below 23.4 training homes and collapse into a single 'other' level",
+    x = "Number of Homes in Training Split (n = 2,342)",
+    y = NULL,
+    fill = "Recipe Encoding",
+    caption = "Source: Ames, Iowa residential sales, modeldata::ames (80% stratified training split, seed = 502)"
+  )
+```
+
+###
+
+Highlighting the seven pooled levels visually explains why `step_other()` is placed *before* `step_dummy()`: factor levels are consolidated first so `step_dummy()` generates one well-populated `Neighborhood_other` indicator (`52` homes) instead of seven fragile columns.
+
+### Exercise 12
+
+Commit your work from this section with a clear message and push to GitHub:
+
+```default
+Pool rare Ames neighborhoods and encode dummy predictors
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: building-recipes-and-encoding-categorical-predictors-12
+#| echo: false
+learnr2::question(
+  "Commit your work from this section with a clear message and push to GitHub: Pool rare Ames neighborhoods and encode dummy predictors. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a4c8d19 Pool rare Ames neighborhoods and encode dummy predictors
+7b2e031 Add setup chunk loading tidyverse, tidymodels, patchwork, themis, and scales
+1e9f402 Initial commit with analysis.qmd and .gitignore
+```
+
+###
+
+Notice how underscore naming in **recipes** (`Neighborhood_Veenker` and `Bldg_Type_Duplex`, rather than base R's mashed `Bldg_TypeDuplex`) sets up clean prefix selection when building interaction terms in the next section.
+
+## Interactions and nonlinear features in recipe workflows
+
+Beyond log scaling and dummy indicators, **recipes** expresses predictor interactions, nonlinear spline basis expansions, multivariate feature extraction, training-only row subsampling (`skip = TRUE`), custom variable roles, and step-level `tidy()` diagnostics inside a single unified pipeline.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that groups `ames_train` by `Bldg_Type` and fits a separate simple linear regression of logged `Sale_Price` on the base-10 logarithm of `Gr_Liv_Area` within each building type, returning `n`, `intercept`, and `slope` for all five building types. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that groups ames_train by Bldg_Type and fits a separate simple linear regression of logged Sale_Price on the base-10 logarithm of Gr_Liv_Area within each building type, returning n, intercept, and slope for all five building types. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-1-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+ames_train |>
+  group_by(Bldg_Type) |>
+  summarize(
+    n = n(),
+    intercept = coef(lm(Sale_Price ~ log10(Gr_Liv_Area)))[[1]],
+    slope = coef(lm(Sale_Price ~ log10(Gr_Liv_Area)))[[2]],
+    .groups = "drop"
+  )
+```
+
+###
+
+The unadjusted log-log living-area slope ranges from `1.06` in end-unit townhomes (`TwnhsE`, `n = 191`) and `0.941` in single-family homes (`OneFam`, `n = 1,936`) down to `0.440` in `Duplex` (`n = 88`) and `0.126` in two-family conversions (`TwoFmCon`, `n = 50`), motivating an interaction between `Gr_Liv_Area` and `Bldg_Type`.
+
+### Exercise 2
+
+Replace the code in that chunk so that it plots dollar sale price (`10^Sale_Price`) against `Gr_Liv_Area` in `ames_train` on base-10 logarithmic x- and y-axes faceted by `Bldg_Type`, with semi-transparent points (`alpha = 0.2`) and separate linear regression trend lines (`se = FALSE`), matching Figure 8.2 of the chapter. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots dollar sale price (10^Sale_Price) against Gr_Liv_Area in ames_train on base-10 logarithmic x- and y-axes faceted by Bldg_Type, with semi-transparent points (alpha = 0.2) and separate linear regression trend lines (se = FALSE), matching Figure 8.2 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-2-answer
+#| echo: true
+#| fig-alt: "Five-panel scatter plot of dollar sale price versus gross living area on log-10 axes faceted by building type in the Ames training set, overlaid with ordinary least squares trend lines. Single-family homes and end-unit townhomes follow steep upward slopes near 1.0, whereas duplexes and two-family conversions exhibit noticeably flatter price-to-area slopes."
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+ggplot(ames_train, aes(x = Gr_Liv_Area, y = 10^Sale_Price)) +
+  geom_point(alpha = 0.2) +
+  facet_wrap(~ Bldg_Type) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "steelblue") +
+  scale_x_log10() +
+  scale_y_log10() +
+  labs(x = "Gross Living Area (sq ft)", y = "Sale Price (USD)")
+```
+
+###
+
+Across the five panels, `OneFam` and `TwnhsE` climb steeply with square footage while `Duplex` and `TwoFmCon` flatten out, visually confirming that forcing one shared `Gr_Liv_Area` slope across all building types misses systematic slope differences.
+
+### Exercise 3
+
+In **recipes**, dummy variables must be created *before* forming interactions with a qualitative predictor, and step order determines whether `Gr_Liv_Area` enters the product on the log scale. Replace the code in that chunk so that it builds a recipe logging `Gr_Liv_Area` (base 10), pooling `Neighborhood` at `0.01`, creating dummy variables for nominal predictors, and interacting `Gr_Liv_Area` with all columns starting with `"Bldg_Type_"`, then fits the linear workflow on `ames_train` and tidies terms containing `"Gr_Liv_Area"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-3
+#| echo: false
+learnr2::question(
+  "In recipes, dummy variables must be created before forming interactions with a qualitative predictor, and step order determines whether Gr_Liv_Area enters the product on the log scale. Replace the code in that chunk so that it builds a recipe logging Gr_Liv_Area (base 10), pooling Neighborhood at 0.01, creating dummy variables for nominal predictors, and interacting Gr_Liv_Area with all columns starting with \"Bldg_Type_\", then fits the linear workflow on ames_train and tidies terms containing \"Gr_Liv_Area\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-3-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+interact_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type, data = ames_train) |>
+      step_log(Gr_Liv_Area, base = 10) |>
+      step_other(Neighborhood, threshold = 0.01) |>
+      step_dummy(all_nominal_predictors()) |>
+      step_interact(~ Gr_Liv_Area:starts_with("Bldg_Type_"))
+  ) |>
+  fit(ames_train)
+
+interact_fit |>
+  extract_fit_parsnip() |>
+  tidy() |>
+  filter(str_detect(term, "Gr_Liv_Area"))
+```
+
+###
+
+Controlling for neighborhood and year built, the `OneFam` reference living-area slope is `0.646` ($t = 42.5$), while `Duplex` (`-0.276`, $p = 4.20 \times 10^{-5}$), `Twnhs` (`-0.384`, $p = 8.13 \times 10^{-5}$), and `TwoFmCon` (`-0.229`, $p = 0.00683$) have significantly flatter slopes—all cleanly named with `_x_` instead of invalid `:` characters.
+
+### Exercise 4
+
+How many natural spline terms (`deg_free`) best capture nonlinear geographic patterns in `Latitude` and `Longitude` without overfitting? Replace the code in that chunk so that it loops across `deg_free` values `2`, `5`, `10`, `20`, and `50`, adding natural splines on `Latitude` and `Longitude` to the interaction recipe, fitting the linear workflow on `ames_train`, and returning `deg_free`, `train_rmse`, `test_rmse`, and `test_rsq`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-4
+#| echo: false
+learnr2::question(
+  "How many natural spline terms (deg_free) best capture nonlinear geographic patterns in Latitude and Longitude without overfitting? Replace the code in that chunk so that it loops across deg_free values 2, 5, 10, 20, and 50, adding natural splines on Latitude and Longitude to the interaction recipe, fitting the linear workflow on ames_train, and returning deg_free, train_rmse, test_rmse, and test_rsq. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-4-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+map_dfr(c(2, 5, 10, 20, 50), function(df_val) {
+  rec <- recipe(
+    Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude,
+    data = ames_train
+  ) |>
+    step_log(Gr_Liv_Area, base = 10) |>
+    step_other(Neighborhood, threshold = 0.01) |>
+    step_dummy(all_nominal_predictors()) |>
+    step_interact(~ Gr_Liv_Area:starts_with("Bldg_Type_")) |>
+    step_ns(Latitude, Longitude, deg_free = df_val)
+
+  wf_fit <- workflow() |>
+    add_model(linear_reg() |> set_engine("lm")) |>
+    add_recipe(rec) |>
+    fit(ames_train)
+
+  tr_preds <- predict(wf_fit, ames_train)$.pred
+  te_preds <- predict(wf_fit, ames_test)$.pred
+
+  tibble(
+    deg_free = df_val,
+    train_rmse = rmse_vec(ames_train$Sale_Price, tr_preds),
+    test_rmse = rmse_vec(ames_test$Sale_Price, te_preds),
+    test_rsq = rsq_vec(ames_test$Sale_Price, te_preds)
+  )
+})
+```
+
+###
+
+Raising spline complexity from `2` to `20` degrees of freedom steadily lowers `test_rmse` from `0.0757` to `0.0736` (`test_rsq = 0.836`), whereas pushing to `50` terms keeps driving `train_rmse` down (`0.0735`) while `test_rmse` rebounds to `0.0741`—showing why `deg_free` acts as a tuning parameter.
+
+### Exercise 5
+
+Several Ames columns measure correlated square-footage quantities (`Total_Bsmt_SF`, `First_Flr_SF`, `Gr_Liv_Area`, and four others ending in `SF`). Replace the code in that chunk so that it normalizes and applies principal component analysis (step ID `"size_pca"`) to predictors matching the regular expression `"(SF$)|(Gr_Liv)"` in `ames_train`, prepares the recipe, and tidies `"size_pca"` (`type = "variance"`) widened to show `percent variance` and `cumulative percent variance` across components. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-5
+#| echo: false
+learnr2::question(
+  "Several Ames columns measure correlated square-footage quantities (Total_Bsmt_SF, First_Flr_SF, Gr_Liv_Area, and four others ending in SF). Replace the code in that chunk so that it normalizes and applies principal component analysis (step ID \"size_pca\") to predictors matching the regular expression \"(SF$)|(Gr_Liv)\" in ames_train, prepares the recipe, and tidies \"size_pca\" (type = \"variance\") widened to show percent variance and cumulative percent variance across components. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-5-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+pca_rec <- recipe(Sale_Price ~ ., data = ames_train) |>
+  step_normalize(matches("(SF$)|(Gr_Liv)")) |>
+  step_pca(matches("(SF$)|(Gr_Liv)"), id = "size_pca") |>
+  prep()
+
+tidy(pca_rec, id = "size_pca", type = "variance") |>
+  filter(terms %in% c("percent variance", "cumulative percent variance")) |>
+  pivot_wider(names_from = terms, values_from = value)
+```
+
+###
+
+After centering and scaling the `7` square-footage columns, Component 1 captures `38.9%` of total variance, the first three uncorrelated components capture `76.5%`, and the first five explain `97.1%`—though because PCA is unsupervised, those components are constructed without looking at `Sale_Price`.
+
+### Exercise 6
+
+Row-sampling steps such as **themis** downsampling default to `skip = TRUE` so class frequencies are balanced during model fitting while holdout sets stay untouched at prediction time. Replace the code in that chunk so that it defines a factor `high_value` (`"high"` if `10^Sale_Price >= 250000`, else `"standard"`) on `ames_train` and `ames_test`, builds a recipe logging `Gr_Liv_Area`, dummy-encoding `Bldg_Type`, and downsampling `high_value` with seed `502`, fits a logistic regression workflow on `ames_train`, and summarizes original training class counts, downsampled training counts, and the row count of test-set predictions versus the row count of `ames_test`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-6
+#| echo: false
+learnr2::question(
+  "Row-sampling steps such as themis downsampling default to skip = TRUE so class frequencies are balanced during model fitting while holdout sets stay untouched at prediction time. Replace the code in that chunk so that it defines a factor high_value (\"high\" if 10^Sale_Price >= 250000, else \"standard\") on ames_train and ames_test, builds a recipe logging Gr_Liv_Area, dummy-encoding Bldg_Type, and downsampling high_value with seed 502, fits a logistic regression workflow on ames_train, and summarizes original training class counts, downsampled training counts, and the row count of test-set predictions versus the row count of ames_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-6-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split) |>
+  mutate(high_value = factor(if_else(10^Sale_Price >= 250000, "high", "standard")))
+ames_test <- testing(ames_split) |>
+  mutate(high_value = factor(if_else(10^Sale_Price >= 250000, "high", "standard")))
+
+down_rec <- recipe(high_value ~ Gr_Liv_Area + Year_Built + Bldg_Type, data = ames_train) |>
+  step_log(Gr_Liv_Area, base = 10) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_downsample(high_value, seed = 502)
+
+down_fit <- workflow() |>
+  add_model(logistic_reg() |> set_engine("glm")) |>
+  add_recipe(down_rec) |>
+  fit(ames_train)
+
+baked_train <- down_rec |> prep() |> bake(new_data = NULL)
+
+tibble(
+  train_high = sum(ames_train$high_value == "high"),
+  train_standard = sum(ames_train$high_value == "standard"),
+  downsampled_high = sum(baked_train$high_value == "high"),
+  downsampled_standard = sum(baked_train$high_value == "standard"),
+  n_test_rows = nrow(ames_test),
+  n_test_preds = nrow(predict(down_fit, ames_test))
+)
+```
+
+###
+
+Downsampling trims the training data seen by logistic regression from `356` `"high"` and `1,986` `"standard"` homes to a balanced `356` vs `356` (`712` rows), while `skip = TRUE` bypasses downsampling at prediction time so all `588` rows of `ames_test` receive predictions—and explains why outcome transformations like logging `Sale_Price` belong outside the recipe.
+
+### Exercise 7
+
+Non-predictor identifiers such as street addresses or property IDs can stay inside the data frame during resampling by assigning a custom column role, while row-wise ratios like bedrooms per bathroom belong in a mutation step. Replace the code in that chunk so that it adds a sequential `property_id` integer column (`1` up to the training row count) to `ames_train`, builds a recipe on `Sale_Price`, `property_id`, `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, `Bedroom_AbvGr`, and `Full_Bath` that updates `property_id` to role `"property_id"`, creates `bed_bath_ratio` dividing `Bedroom_AbvGr` by `Full_Bath` (treating `0` full baths as `1`), logs `Gr_Liv_Area`, and dummy-encodes nominal predictors, then counts columns by `role` in the recipe summary. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-7
+#| echo: false
+learnr2::question(
+  "Non-predictor identifiers such as street addresses or property IDs can stay inside the data frame during resampling by assigning a custom column role, while row-wise ratios like bedrooms per bathroom belong in a mutation step. Replace the code in that chunk so that it adds a sequential property_id integer column (1 up to the training row count) to ames_train, builds a recipe on Sale_Price, property_id, Neighborhood, Gr_Liv_Area, Year_Built, Bldg_Type, Bedroom_AbvGr, and Full_Bath that updates property_id to role \"property_id\", creates bed_bath_ratio dividing Bedroom_AbvGr by Full_Bath (treating 0 full baths as 1), logs Gr_Liv_Area, and dummy-encodes nominal predictors, then counts columns by role in the recipe summary. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-7-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split) |> mutate(property_id = row_number())
+
+role_rec <- recipe(
+  Sale_Price ~ property_id + Neighborhood + Gr_Liv_Area + Year_Built +
+    Bldg_Type + Bedroom_AbvGr + Full_Bath,
+  data = ames_train
+) |>
+  update_role(property_id, new_role = "property_id") |>
+  step_mutate(bed_bath_ratio = Bedroom_AbvGr / pmax(Full_Bath, 1)) |>
+  step_log(Gr_Liv_Area, base = 10) |>
+  step_dummy(all_nominal_predictors())
+
+summary(role_rec) |> count(role)
+```
+
+###
+
+Updating the role partitions the initial inputs into `1` `"outcome"`, `6` `"predictor"` variables, and `1` `"property_id"` column, keeping `property_id` aligned row-for-row during resampling and outlier audits without letting `all_predictors()` feed row numbers into the model.
+
+### Exercise 8
+
+Assemble the complete five-step `ames_rec` recipe from Section 8.8 of the chapter: base-10 log of `Gr_Liv_Area`, `Neighborhood` pooled at `0.01` (`id = "my_id"`), nominal predictors dummy-encoded, `Gr_Liv_Area` interacted with columns starting with `"Bldg_Type_"` (`id = "bldg_int"`), and `20`-df natural splines on `Latitude` and `Longitude`. Fit a linear workflow `lm_fit` on `ames_train`, print the 5-row step overview of `ames_rec`, and tidy the estimated `"bldg_int"` step. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-8
+#| echo: false
+learnr2::question(
+  "Assemble the complete five-step ames_rec recipe from Section 8.8 of the chapter: base-10 log of Gr_Liv_Area, Neighborhood pooled at 0.01 (id = \"my_id\"), nominal predictors dummy-encoded, Gr_Liv_Area interacted with columns starting with \"Bldg_Type_\" (id = \"bldg_int\"), and 20-df natural splines on Latitude and Longitude. Fit a linear workflow lm_fit on ames_train, print the 5-row step overview of ames_rec, and tidy the estimated \"bldg_int\" step. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-8-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+ames_rec <- recipe(
+  Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude,
+  data = ames_train
+) |>
+  step_log(Gr_Liv_Area, base = 10) |>
+  step_other(Neighborhood, threshold = 0.01, id = "my_id") |>
+  step_dummy(all_nominal_predictors()) |>
+  step_interact(~ Gr_Liv_Area:starts_with("Bldg_Type_"), id = "bldg_int") |>
+  step_ns(Latitude, Longitude, deg_free = 20)
+
+tidy(ames_rec)
+
+lm_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(ames_rec) |>
+  fit(ames_train)
+
+lm_fit |>
+  extract_recipe(estimated = TRUE) |>
+  tidy(id = "bldg_int")
+```
+
+###
+
+Assigning explicit IDs (`"my_id"` on step 2 and `"bldg_int"` on step 4) lets you inspect any step directly without counting step positions, confirming that `"bldg_int"` expanded `starts_with("Bldg_Type_")` into the four product columns `Gr_Liv_Area:Bldg_Type_TwoFmCon` through `Gr_Liv_Area:Bldg_Type_TwnhsE`.
+
+### Exercise 9
+
+Compare test-set `rmse`, `mae`, and `rsq` on `ames_test` across our three progressive Chapter 8 linear regression workflows: (1) simple log + dummy encoding, (2) pooled neighborhoods + `Gr_Liv_Area` by `Bldg_Type` interactions, and (3) the full `ames_rec` adding `20`-df natural splines on `Latitude` and `Longitude` (suppressing rank-deficiency warnings on model 1). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-9
+#| echo: false
+learnr2::question(
+  "Compare test-set rmse, mae, and rsq on ames_test across our three progressive Chapter 8 linear regression workflows: (1) simple log + dummy encoding, (2) pooled neighborhoods + Gr_Liv_Area by Bldg_Type interactions, and (3) the full ames_rec adding 20-df natural splines on Latitude and Longitude (suppressing rank-deficiency warnings on model 1). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-9-answer
+#| echo: true
+#| warning: false
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+fit_1 <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type, data = ames_train) |>
+      step_log(Gr_Liv_Area, base = 10) |>
+      step_dummy(all_nominal_predictors())
+  ) |>
+  fit(ames_train)
+
+fit_2 <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type, data = ames_train) |>
+      step_log(Gr_Liv_Area, base = 10) |>
+      step_other(Neighborhood, threshold = 0.01) |>
+      step_dummy(all_nominal_predictors()) |>
+      step_interact(~ Gr_Liv_Area:starts_with("Bldg_Type_"))
+  ) |>
+  fit(ames_train)
+
+fit_3 <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(
+    recipe(
+      Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude,
+      data = ames_train
+    ) |>
+      step_log(Gr_Liv_Area, base = 10) |>
+      step_other(Neighborhood, threshold = 0.01) |>
+      step_dummy(all_nominal_predictors()) |>
+      step_interact(~ Gr_Liv_Area:starts_with("Bldg_Type_")) |>
+      step_ns(Latitude, Longitude, deg_free = 20)
+  ) |>
+  fit(ames_train)
+
+eval3 <- metric_set(rmse, mae, rsq)
+
+bind_rows(
+  predict(fit_1, ames_test) |>
+    bind_cols(ames_test |> select(Sale_Price)) |>
+    eval3(truth = Sale_Price, estimate = .pred) |>
+    mutate(model = "1. Simple log + dummies"),
+  predict(fit_2, ames_test) |>
+    bind_cols(ames_test |> select(Sale_Price)) |>
+    eval3(truth = Sale_Price, estimate = .pred) |>
+    mutate(model = "2. + Pooled hoods & Bldg_Type interaction"),
+  predict(fit_3, ames_test) |>
+    bind_cols(ames_test |> select(Sale_Price)) |>
+    eval3(truth = Sale_Price, estimate = .pred) |>
+    mutate(model = "3. + 20-df Latitude/Longitude splines")
+) |>
+  select(model, .metric, .estimate) |>
+  pivot_wider(names_from = .metric, values_from = .estimate)
+```
+
+###
+
+Even with an ordinary linear regression engine, richer feature engineering cuts test `rmse` from `0.0764` to `0.0736`, lowers `mae` from `0.0562` to `0.0549`, and boosts `rsq` from `0.824` to `0.836` while eliminating rank-deficient neighborhood indicators.
+
+### Exercise 10
+
+Replace the code in that chunk with a 2-by-2 **patchwork** grid plotting dollar sale price (`10^Sale_Price`, on a base-10 log y-axis) against `Latitude` in `ames_train` overlaid with natural spline linear smoothers using `2`, `5`, `20`, and `100` spline terms, matching Figure 8.3 of the chapter. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk with a 2-by-2 patchwork grid plotting dollar sale price (10^Sale_Price, on a base-10 log y-axis) against Latitude in ames_train overlaid with natural spline linear smoothers using 2, 5, 20, and 100 spline terms, matching Figure 8.3 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-10-answer
+#| echo: true
+#| fig-alt: "Two-by-two patchwork grid of scatter plots showing Ames sale price on a log-10 axis versus latitude with natural spline trend lines of 2, 5, 20, and 100 degrees of freedom. Two spline terms underfit the northern price peaks with a gentle arc, 5 and 20 terms trace the smooth multi-modal neighborhood peaks cleanly, and 100 terms oscillate erratically through local noise."
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+plot_smoother <- function(deg_free) {
+  ggplot(ames_train, aes(x = Latitude, y = 10^Sale_Price)) +
+    geom_point(alpha = 0.2) +
+    scale_y_log10() +
+    geom_smooth(
+      method = "lm",
+      formula = y ~ splines::ns(x, df = deg_free),
+      color = "steelblue",
+      se = FALSE
+    ) +
+    labs(title = paste(deg_free, "Spline Terms"), y = "Sale Price (USD)")
+}
+
+(plot_smoother(2) + plot_smoother(5)) / (plot_smoother(20) + plot_smoother(100))
+```
+
+###
+
+With `2` spline terms the curve misses the sharp dip around latitude `42.02` and northern surge above `42.05`, `5` and `20` terms capture those geographic price ridges smoothly, and `100` terms wiggle violently to chase idiosyncratic clusters of homes.
+
+### Exercise 11
+
+Polish the 2-by-2 `Latitude` natural spline figure for publication: format the log-10 y-axis in abbreviated dollars (`\$100K`, `\$300K`), style the background scatter softly so bold crimson spline curves stand out, label each panel's modeling regime (`2 Spline Terms: Underfit`, `5 Spline Terms: Smooth Fit`, `20 Spline Terms: Flexible Fit`, `100 Spline Terms: Overfit`), apply a clean minimal theme, and add an overarching **patchwork** title, subtitle citing our `df = 20` test RMSE (`0.0736`), and source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-11
+#| echo: false
+learnr2::question(
+  "Polish the 2-by-2 Latitude natural spline figure for publication: format the log-10 y-axis in abbreviated dollars ($100K, $300K), style the background scatter softly so bold crimson spline curves stand out, label each panel's modeling regime (2 Spline Terms: Underfit, 5 Spline Terms: Smooth Fit, 20 Spline Terms: Flexible Fit, 100 Spline Terms: Overfit), apply a clean minimal theme, and add an overarching patchwork title, subtitle citing our df = 20 test RMSE (0.0736), and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-11-answer
+#| echo: true
+#| fig-alt: "Publication-styled two-by-two patchwork grid comparing natural spline smoothers of 2, 5, 20, and 100 degrees of freedom on Ames sale prices ($50K to $600K, log-10 scale) across latitude 41.99 to 42.06. Bold crimson trend lines contrast underfitting at 2 terms against smooth nonlinear geographic structure at 5 and 20 terms (test RMSE = 0.0736) and jagged overfitting oscillations at 100 terms."
+data(ames, package = "modeldata")
+ames <- ames |> mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+
+plot_polished_spline <- function(deg_free, regime) {
+  ggplot(ames_train, aes(x = Latitude, y = 10^Sale_Price)) +
+    geom_point(alpha = 0.14, size = 0.9, color = "#4A6572") +
+    geom_smooth(
+      method = "lm",
+      formula = y ~ splines::ns(x, df = deg_free),
+      color = "#C0392B",
+      linewidth = 1.0,
+      se = FALSE
+    ) +
+    scale_y_log10(
+      labels = label_dollar(scale_cut = cut_short_scale()),
+      breaks = c(50000, 100000, 200000, 400000)
+    ) +
+    theme_minimal(base_size = 10.5) +
+    theme(panel.grid.minor = element_blank(), plot.title = element_text(face = "bold")) +
+    labs(
+      title = paste0(deg_free, " Spline Terms: ", regime),
+      x = "Latitude (Degrees North)",
+      y = "Sale Price"
+    )
+}
+
+((plot_polished_spline(2, "Underfit") + plot_polished_spline(5, "Smooth Fit")) /
+  (plot_polished_spline(20, "Flexible Fit") + plot_polished_spline(100, "Overfit"))) +
+  plot_annotation(
+    title = "Natural Spline Basis Complexity Along Ames Latitude",
+    subtitle = "Moderate flexibility (20 spline terms, test RMSE = 0.0736) captures spatial price ridges without chasing noise",
+    caption = "Source: Ames, Iowa residential sales, modeldata::ames (n = 2,342 training homes)"
+  )
+```
+
+###
+
+Comparing the four panels makes the bias-variance trade-off tangible: natural splines let a fast, interpretable linear model emulate nonlinear geographic trends provided `deg_free` is tuned via resampling rather than set arbitrarily high.
+
+### Exercise 12
+
+Commit your work from this section with a clear message and push to GitHub:
+
+```default
+Add Bldg_Type interactions and Latitude/Longitude splines to Ames recipe
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: interactions-and-nonlinear-features-in-recipe-workflows-12
+#| echo: false
+learnr2::question(
+  "Commit your work from this section with a clear message and push to GitHub: Add Bldg_Type interactions and Latitude/Longitude splines to Ames recipe. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+e81b6f4 Add Bldg_Type interactions and Latitude/Longitude splines to Ames recipe
+a4c8d19 Pool rare Ames neighborhoods and encode dummy predictors
+7b2e031 Add setup chunk loading tidyverse, tidymodels, patchwork, themis, and scales
+```
+
+###
+
+Your five-step `ames_rec` workflow (`step_log`, `step_other`, `step_dummy`, `step_interact`, and `step_ns`) is the exact preprocessing specification carried forward into model evaluation, resampling, and hyperparameter tuning in the chapters ahead.
+
+## Summary
+
+This tutorial covered [Chapter 8: Feature Engineering with recipes](https://www.tmwr.org/recipes.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to define preprocessing recipes without immediate execution, fit and predict with recipes inside **workflows** to prevent data leakage, consolidate sparse categorical levels with `step_other()` prior to `step_dummy()`, construct ordered interaction terms and natural splines, extract principal components, handle training-only steps via `skip = TRUE` and custom column roles, and inspect estimated steps with `tidy()`.
+
+For deeper guidance on designing predictors, detecting interactions, and encoding high-cardinality categories, read Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection: A Practical Approach for Predictive Models*](https://bookdown.org/max/FES/). To browse all 100+ preprocessing steps across **recipes** and extension packages like **themis**, **embed**, and **textrecipes**, explore the searchable catalog at [tidymodels.org/find/recipes](https://www.tidymodels.org/find/recipes/).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/feature-engineering/blob/main/analysis.qmd`.
+
+###
+
+Bundling feature engineering inside a `workflow()` guarantees that every resampling fold in later chapters re-estimates pooling thresholds, normalization constants, PCA loadings, and spline knots cleanly on its own analysis split.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/feature-engineering/`.
+
+###
+
+With `ames_rec` and `lm_wflow` in place, Chapter 9 turns to quantitative performance metrics from **yardstick** so we can judge model effectiveness systematically across regression and classification tasks.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "feature-engineering")
+```

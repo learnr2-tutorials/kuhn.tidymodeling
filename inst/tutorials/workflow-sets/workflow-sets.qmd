@@ -1,0 +1,1112 @@
+---
+title: "Screening Many Models"
+subtitle: "Assembling multi-preprocessor workflow sets, tuning candidate models across resamples, racing with ANOVA, and finalizing a concrete strength predictor."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 15
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(finetune)
+library(rules)
+tidymodels_prefer()
+data(concrete, package = "modeldata")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 15: Screening Many Models](https://www.tmwr.org/workflow-sets.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to combine multiple preprocessing strategies and model specifications into a unified workflow set, screen candidate configurations across cross-validation folds with both complete grid search and ANOVA racing, and finalize the top-performing workflow on held-out concrete mixture test data.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `workflow-sets`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Screening Many Models"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named workflow-sets. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Screening Many Models\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+For projects with novel datasets where we have little *a priori* knowledge of which algorithm or feature representation will work best, screening a wide variety of modeling approaches early lets us focus subsequent optimization effort on the most promising candidates.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[finetune](https://finetune.tidymodels.org/)**, and **[rules](https://rules.tidymodels.org/)**, resolves function name conflicts in favor of tidymodels, and loads `concrete` from **[modeldata](https://modeldata.tidymodels.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, finetune, and rules, resolves function name conflicts in favor of tidymodels, and loads concrete from modeldata, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(finetune)
+library(rules)
+tidymodels_prefer()
+data(concrete, package = "modeldata")
+```
+
+###
+
+Loading **tidymodels** attaches **[workflowsets](https://workflowsets.tidymodels.org/)** alongside **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[dials](https://dials.tidymodels.org/)**, **[tune](https://tune.tidymodels.org/)**, and **[yardstick](https://yardstick.tidymodels.org/)**, while **finetune** provides racing methods and **rules** registers **[Cubist](https://topepo.github.io/Cubist/)** rule-based regression ensembles.
+
+## Building and Tuning a Workflow Set
+
+Chapter 10 of *Applied Predictive Modeling* evaluated concrete compressive strength (`compressive_strength`, in megapascals) as a function of `age` (in days) and seven mixture ingredients (`cement`, `blast_furnace_slag`, `fly_ash`, `water`, `superplasticizer`, `coarse_aggregate`, and `fine_aggregate`, in kilograms per cubic meter). Because different model families require different feature representations—raw predictors for trees and rules, standardized predictors for neural networks and penalized regression, and quadratic interaction expansions for classical linear models—a workflow set manages all combinations cleanly in one tibble.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that summarizes `concrete` by computing the total row count `raw_rows`, the number of distinct ingredient-and-age combinations `unique_mixtures` across all columns except `compressive_strength`, the replicate row count `replicate_rows`, and the mean, standard deviation, minimum, and maximum of `compressive_strength`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that summarizes concrete by computing the total row count raw_rows, the number of distinct ingredient-and-age combinations unique_mixtures across all columns except compressive_strength, the replicate row count replicate_rows, and the mean, standard deviation, minimum, and maximum of compressive_strength. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-1-answer
+#| echo: true
+concrete |>
+  summarize(
+    raw_rows = n(),
+    unique_mixtures = n_distinct(pick(-compressive_strength)),
+    replicate_rows = raw_rows - unique_mixtures,
+    mean_strength = mean(compressive_strength),
+    sd_strength = sd(compressive_strength),
+    min_strength = min(compressive_strength),
+    max_strength = max(compressive_strength)
+  )
+```
+
+###
+
+Across the `1,030` tested cylinders, `compressive_strength` averages `35.8` MPa (`SD = 16.7`, spanning `2.33` to `82.6` MPa), and `38` rows are repeat tests of identical mixture formulations (`992` unique mixtures). Leaving replicate mixtures unaggregated risks splitting identical predictor rows across training and test sets, artificially inflating performance estimates.
+
+### Exercise 2
+
+Replace the code in that chunk so that it deduplicates `concrete` into `concrete_clean` by averaging `compressive_strength` within each unique combination of the eight predictors, creates a 3:1 stratified train/test split `concrete_split` (`concrete_train` and `concrete_test`) on `compressive_strength` with random seed `1501`, builds 5-fold stratified cross-validation resamples `concrete_folds` from `concrete_train` with random seed `1502`, and prints a one-row summary of `clean_rows`, `train_rows`, `test_rows`, and `cv_folds`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it deduplicates concrete into concrete_clean by averaging compressive_strength within each unique combination of the eight predictors, creates a 3:1 stratified train/test split concrete_split (concrete_train and concrete_test) on compressive_strength with random seed 1501, builds 5-fold stratified cross-validation resamples concrete_folds from concrete_train with random seed 1502, and prints a one-row summary of clean_rows, train_rows, test_rows, and cv_folds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-2-answer
+#| echo: true
+concrete_clean <- concrete |>
+  summarize(
+    compressive_strength = mean(compressive_strength),
+    .by = -compressive_strength
+  )
+
+set.seed(1501)
+concrete_split <- initial_split(concrete_clean, strata = compressive_strength)
+concrete_train <- training(concrete_split)
+concrete_test  <- testing(concrete_split)
+
+set.seed(1502)
+concrete_folds <- vfold_cv(concrete_train, v = 5, strata = compressive_strength)
+
+tibble(
+  clean_rows = nrow(concrete_clean),
+  train_rows = nrow(concrete_train),
+  test_rows = nrow(concrete_test),
+  cv_folds = nrow(concrete_folds)
+)
+```
+
+###
+
+Aggregating replicate formulations yields `992` distinct concrete mixtures partitioned into `743` training mixtures (`5` stratified cross-validation folds) and `249` held-out test mixtures.
+
+### Exercise 3
+
+Update that chunk to also define three preprocessors on `concrete_train`: `normalized_rec` (a recipe centering and scaling all predictors), `poly_rec` (a recipe that normalizes all predictors, adds all two-way predictor interactions, and adds degree-2 orthogonal polynomials for each of the eight original predictors), and `model_vars` (a **[dplyr](https://dplyr.tidyverse.org/)**-style variable selector naming `compressive_strength` as outcome and all remaining columns as predictors). Display a two-row tibble comparing the baked predictor column counts of `normalized_rec` and `poly_rec`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-3
+#| echo: false
+learnr2::question(
+  "Update that chunk to also define three preprocessors on concrete_train: normalized_rec (a recipe centering and scaling all predictors), poly_rec (a recipe that normalizes all predictors, adds all two-way predictor interactions, and adds degree-2 orthogonal polynomials for each of the eight original predictors), and model_vars (a dplyr-style variable selector naming compressive_strength as outcome and all remaining columns as predictors). Display a two-row tibble comparing the baked predictor column counts of normalized_rec and poly_rec. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-3-answer
+#| echo: true
+normalized_rec <- recipe(compressive_strength ~ ., data = concrete_train) |>
+  step_normalize(all_predictors())
+
+poly_rec <- recipe(compressive_strength ~ ., data = concrete_train) |>
+  step_normalize(all_predictors()) |>
+  step_interact(~ all_predictors():all_predictors()) |>
+  step_poly(
+    cement, blast_furnace_slag, fly_ash, water,
+    superplasticizer, coarse_aggregate, fine_aggregate, age
+  )
+
+model_vars <- workflow_variables(
+  outcomes = compressive_strength,
+  predictors = everything()
+)
+
+tibble(
+  preprocessor = c("normalized_rec", "poly_rec"),
+  predictor_cols = c(
+    ncol(prep(normalized_rec) |> bake(new_data = NULL)) - 1L,
+    ncol(prep(poly_rec) |> bake(new_data = NULL)) - 1L
+  )
+)
+```
+
+###
+
+`normalized_rec` preserves the `8` scaled predictors, whereas `poly_rec` expands them into `44` response-surface features (`16` linear-and-quadratic polynomial basis terms plus `28` pairwise interactions). Workflow sets accept all three preprocessor types—formulas, recipes, and `workflow_variables()` selectors.
+
+### Exercise 4
+
+Update that chunk to define six regression model specifications: `ols_spec` (ordinary linear regression via `"lm"`), `glmnet_spec` (penalized linear regression via **[glmnet](https://glmnet.stanford.edu/)** with tunable `penalty` and `mixture`), `mars_spec` (multivariate adaptive regression splines via **[earth](https://cran.r-project.org/package=earth)** with tunable `prod_degree`), `xgb_spec` (boosted trees via **[xgboost](https://cran.r-project.org/package=xgboost)** with tunable `tree_depth` and `learn_rate`, `trees = 30`, and `nthread = 1`), `cubist_spec` (Cubist rules via `"Cubist"` with `committees = 3` and tunable `neighbors`), and `nnet_spec` (single-layer neural network via **[nnet](https://cran.r-project.org/package=nnet)** with tunable `hidden_units` and `penalty`, `epochs = 15`, `MaxNWts = 2600`, and `trace = FALSE`). Extract the parameter set from `nnet_spec` into `nnet_param`, update `hidden_units` to range from `1` to `27`, and print the updated `hidden_units` parameter object. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-4
+#| echo: false
+learnr2::question(
+  "Update that chunk to define six regression model specifications: ols_spec (ordinary linear regression via \"lm\"), glmnet_spec (penalized linear regression via glmnet with tunable penalty and mixture), mars_spec (multivariate adaptive regression splines via earth with tunable prod_degree), xgb_spec (boosted trees via xgboost with tunable tree_depth and learn_rate, trees = 30, and nthread = 1), cubist_spec (Cubist rules via \"Cubist\" with committees = 3 and tunable neighbors), and nnet_spec (single-layer neural network via nnet with tunable hidden_units and penalty, epochs = 15, MaxNWts = 2600, and trace = FALSE). Extract the parameter set from nnet_spec into nnet_param, update hidden_units to range from 1 to 27, and print the updated hidden_units parameter object. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-4-answer
+#| echo: true
+ols_spec <- linear_reg()
+
+glmnet_spec <- linear_reg(penalty = tune(), mixture = tune()) |>
+  set_engine("glmnet")
+
+mars_spec <- mars(prod_degree = tune()) |>
+  set_engine("earth") |>
+  set_mode("regression")
+
+xgb_spec <- boost_tree(tree_depth = tune(), learn_rate = tune(), trees = 30) |>
+  set_engine("xgboost", nthread = 1) |>
+  set_mode("regression")
+
+cubist_spec <- cubist_rules(committees = 3, neighbors = tune()) |>
+  set_engine("Cubist")
+
+nnet_spec <- mlp(hidden_units = tune(), penalty = tune(), epochs = 15) |>
+  set_engine("nnet", MaxNWts = 2600, trace = FALSE) |>
+  set_mode("regression")
+
+nnet_param <- nnet_spec |>
+  extract_parameter_set_dials() |>
+  update(hidden_units = hidden_units(c(1, 27)))
+
+nnet_param |> extract_parameter_dials("hidden_units")
+```
+
+###
+
+By default **dials** bounds `hidden_units` between `1` and `10`, so updating `nnet_param` widens the neural network architecture search to `[1, 27]` hidden units (`MaxNWts = 2600` accommodates the resulting weight matrix) to match the specification in *Applied Predictive Modeling*.
+
+### Exercise 5
+
+Update that chunk to assemble a workflow set `normalized` pairing the preprocessor named `normalized` (`normalized_rec`) with two named models—`linear_reg` (`glmnet_spec`) and `neural_network` (`nnet_spec`)—attach `param_info = nnet_param` to `"normalized_neural_network"`, and print `normalized`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-5
+#| echo: false
+learnr2::question(
+  "Update that chunk to assemble a workflow set normalized pairing the preprocessor named normalized (normalized_rec) with two named models—linear_reg (glmnet_spec) and neural_network (nnet_spec)—attach param_info = nnet_param to \"normalized_neural_network\", and print normalized. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-5-answer
+#| echo: true
+normalized <- workflow_set(
+  preproc = list(normalized = normalized_rec),
+  models = list(
+    linear_reg = glmnet_spec,
+    neural_network = nnet_spec
+  )
+) |>
+  option_add(param_info = nnet_param, id = "normalized_neural_network")
+
+normalized
+```
+
+###
+
+Each row in `normalized` stores an auto-generated `wflow_id`, a nested `info` tibble holding the unprepped workflow, an `option` list (`<opts[1]>` for `normalized_neural_network` vs `<opts[0]>` for `normalized_linear_reg`), and an empty `result` list (`<list [0]>`) awaiting resampling.
+
+### Exercise 6
+
+Update that chunk to create `no_pre_proc` (pairing the preprocessor named `simple` from `model_vars` with named models `MARS` from `mars_spec`, `boosting` from `xgb_spec`, and `Cubist` from `cubist_spec`) and `with_features` (pairing the preprocessor named `full_quad` from `poly_rec` with named models `ols` from `ols_spec` and `glmnet` from `glmnet_spec`), bind the rows of `no_pre_proc`, `normalized`, and `with_features` into `all_workflows`, strip `"simple_"` and `"normalized_"` from `wflow_id`, and print `all_workflows`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-6
+#| echo: false
+learnr2::question(
+  "Update that chunk to create no_pre_proc (pairing the preprocessor named simple from model_vars with named models MARS from mars_spec, boosting from xgb_spec, and Cubist from cubist_spec) and with_features (pairing the preprocessor named full_quad from poly_rec with named models ols from ols_spec and glmnet from glmnet_spec), bind the rows of no_pre_proc, normalized, and with_features into all_workflows, strip \"simple_\" and \"normalized_\" from wflow_id, and print all_workflows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-6-answer
+#| echo: true
+no_pre_proc <- workflow_set(
+  preproc = list(simple = model_vars),
+  models = list(
+    MARS = mars_spec,
+    boosting = xgb_spec,
+    Cubist = cubist_spec
+  )
+)
+
+with_features <- workflow_set(
+  preproc = list(full_quad = poly_rec),
+  models = list(
+    ols = ols_spec,
+    glmnet = glmnet_spec
+  )
+)
+
+all_workflows <- bind_rows(no_pre_proc, normalized, with_features) |>
+  mutate(wflow_id = gsub("(simple_)|(normalized_)", "", wflow_id))
+
+all_workflows
+```
+
+###
+
+Because a workflow set is a tibble with an extra `workflow_set` class, row-binding preserves all workflow definitions and custom parameter options across all `7` candidate workflows (`MARS`, `boosting`, `Cubist`, `linear_reg`, `neural_network`, `full_quad_ols`, and `full_quad_glmnet`).
+
+### Exercise 7
+
+Update that chunk to evaluate `all_workflows` across `concrete_folds` using grid search (`grid = 5`) with random seed `1503`, an RMSE metric set (`rmse_only`), and a grid control object saving predictions and workflows, storing the output in `grid_results` and printing it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-7
+#| echo: false
+learnr2::question(
+  "Update that chunk to evaluate all_workflows across concrete_folds using grid search (grid = 5) with random seed 1503, an RMSE metric set (rmse_only), and a grid control object saving predictions and workflows, storing the output in grid_results and printing it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-7-answer
+#| echo: true
+rmse_only <- metric_set(rmse)
+grid_ctrl <- control_grid(save_pred = TRUE, save_workflow = TRUE)
+
+grid_results <- all_workflows |>
+  workflow_map(
+    seed = 1503,
+    resamples = concrete_folds,
+    grid = 5,
+    metrics = rmse_only,
+    control = grid_ctrl
+  )
+
+grid_results
+```
+
+###
+
+Passing `seed = 1503` resets the random-number stream identically before each workflow executes. In `result`, the six tunable workflows show `<tune[+]>` while untuned `full_quad_ols` automatically falls back to resampling without a grid (`<rsmp[+]>`), with `[+]` confirming zero model-fitting failures.
+
+### Exercise 8
+
+Update that chunk to rank all candidate hyperparameter configurations in `grid_results` by RMSE and display the top 8 rows showing `wflow_id`, `model`, `.config`, `rmse` (`mean`), `std_err`, and `rank`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-8
+#| echo: false
+learnr2::question(
+  "Update that chunk to rank all candidate hyperparameter configurations in grid_results by RMSE and display the top 8 rows showing wflow_id, model, .config, rmse (mean), std_err, and rank. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-8-answer
+#| echo: true
+grid_results |>
+  rank_results() |>
+  select(wflow_id, model, .config, rmse = mean, std_err, rank) |>
+  slice_head(n = 8)
+```
+
+###
+
+Because `rank_results()` ranks every candidate configuration by default, `Cubist` claims ranks 1, 2, 3, 4, and 6 (`5.14` to `5.82` MPa), while `boosting` (`pre0_mod4_post0`) places 5th at `5.63` MPa and `MARS` places 7th and 8th (`6.23` and `6.28` MPa).
+
+### Exercise 9
+
+Update that chunk to rank `grid_results` keeping only the single best tuning parameter configuration per workflow (`select_best = TRUE`), displaying `wflow_id`, `model`, `.config`, `rmse` (`mean`), `std_err`, and `rank` across all 7 workflows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-9
+#| echo: false
+learnr2::question(
+  "Update that chunk to rank grid_results keeping only the single best tuning parameter configuration per workflow (select_best = TRUE), displaying wflow_id, model, .config, rmse (mean), std_err, and rank across all 7 workflows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-9-answer
+#| echo: true
+grid_results |>
+  rank_results(select_best = TRUE) |>
+  select(wflow_id, model, .config, rmse = mean, std_err, rank)
+```
+
+###
+
+With one entry per workflow, `Cubist` leads (`5.14` MPa, `SE = 0.161`) followed by `boosting` (`5.63` MPa, `SE = 0.312`), `MARS` (`6.23` MPa), and `neural_network` (`7.33` MPa). Expanding the eight scaled ingredients into `44` quadratic and interaction terms cuts linear-model RMSE from `10.4` MPa (`linear_reg`) down to `7.95` MPa (`full_quad_glmnet`) and `7.99` MPa (`full_quad_ols`).
+
+### Exercise 10
+
+Update that chunk to plot the tuning-parameter RMSE profile for `"Cubist"` inside `grid_results` (matching Figure 15.2 of the chapter) so we can see how neighbor averaging affects rule-ensemble error. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-10
+#| echo: false
+learnr2::question(
+  "Update that chunk to plot the tuning-parameter RMSE profile for \"Cubist\" inside grid_results (matching Figure 15.2 of the chapter) so we can see how neighbor averaging affects rule-ensemble error. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-10-answer
+#| echo: true
+#| fig-alt: "Line-and-point plot of 5-fold cross-validated RMSE on the y-axis against the number of nearest neighbors (0 to 9) on the x-axis for the Cubist workflow. Cross-validated RMSE drops sharply from 5.82 MPa at 0 neighbors to a minimum of 5.14 MPa at 2 neighbors before edging slightly upward to 5.34 MPa at 9 neighbors."
+autoplot(grid_results, id = "Cubist", metric = "rmse")
+```
+
+###
+
+Passing `id = "Cubist"` drills into a single workflow's tuning profile: adjusting rule predictions with `2` nearest training neighbors lowers cross-validated RMSE from `5.82` MPa (`0` neighbors) to `5.14` MPa before leveling off between `5.23` and `5.34` MPa at `5` to `9` neighbors.
+
+### Exercise 11
+
+Improve the workflow-set ranking visualization to match and polish Figure 15.1 of the chapter: plot the best RMSE estimate and confidence interval for each workflow in `grid_results`, add vertical rotated `wflow_id` text labels just below each point (`y = mean - 0.5`, `angle = 90`, `hjust = 1`), expand the y-axis limits from `2.5` to `11.5` so no label clips, hide the redundant legend, apply a minimal **[ggplot2](https://ggplot2.tidyverse.org/)** theme, and add a clear title, subtitle citing the top workflows, axis labels, and source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-11
+#| echo: false
+learnr2::question(
+  "Improve the workflow-set ranking visualization to match and polish Figure 15.1 of the chapter: plot the best RMSE estimate and confidence interval for each workflow in grid_results, add vertical rotated wflow_id text labels just below each point (y = mean - 0.5, angle = 90, hjust = 1), expand the y-axis limits from 2.5 to 11.5 so no label clips, hide the redundant legend, apply a minimal ggplot2 theme, and add a clear title, subtitle citing the top workflows, axis labels, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-11-answer
+#| echo: true
+#| fig-alt: "Point-and-interval plot of cross-validated RMSE (in MPa) on the y-axis by workflow rank (1 to 7) on the x-axis, with vertical workflow labels beneath each estimate. Cubist (5.14 MPa) and boosted trees (5.63 MPa) achieve the lowest error, outperforming MARS (6.23 MPa), neural network (7.33 MPa), quadratic regression (~7.95 MPa), and main-effects linear regression (10.4 MPa)."
+autoplot(
+  grid_results,
+  rank_metric = "rmse",
+  metric = "rmse",
+  select_best = TRUE
+) +
+  geom_text(aes(y = mean - 0.5, label = wflow_id), angle = 90, hjust = 1, size = 3.3) +
+  lims(y = c(2.5, 11.5)) +
+  theme_minimal() +
+  theme(legend.position = "none") +
+  labs(
+    title = "Cross-Validated RMSE Rankings Across Seven Concrete Workflows",
+    subtitle = "Cubist rules (5.14 MPa) and XGBoost trees (5.63 MPa) halve the error of main-effects linear regression (10.4 MPa)",
+    x = "Workflow Rank (Best Tuning Configuration)",
+    y = "Estimated RMSE (MPa)",
+    caption = "Source: modeldata::concrete (743 deduplicated training mixtures, 5-fold stratified CV)"
+  )
+```
+
+###
+
+Rule- and tree-based ensembles (`Cubist` at `5.14` MPa and `boosting` at `5.63` MPa) capture nonlinear cement-water-age curing relationships automatically, cutting prediction error roughly in half relative to additive main-effects regression (`10.4` MPa).
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Build and tune concrete mixture workflow set
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: building-and-tuning-a-workflow-set-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Build and tune concrete mixture workflow set In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a4c81e2 (HEAD -> main, origin/main) Build and tune concrete mixture workflow set
+18c4d90 Initial commit
+```
+
+###
+
+Complete grid search evaluates every candidate hyperparameter combination across every cross-validation fold, even when weak configurations—such as boosted trees with tiny learning rates—are already tens of megapascals behind after the first few resamples.
+
+## Racing and Finalizing the Best Model
+
+Instead of fitting every candidate configuration on every fold, *ANOVA racing* evaluates all candidates on a small burn-in set of folds and then uses a repeated-measures ANOVA model after each subsequent fold to eliminate configurations that are statistically inferior to the current leader. Once screening identifies a winning workflow, we extract it, finalize its hyperparameters, and verify generalization on `concrete_test`.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that maps `"tune_race_anova"` across `all_workflows` using `concrete_folds`, `grid = 5`, `seed = 1503`, `metrics = rmse_only`, and a racing control object `race_ctrl` saving predictions and workflows, storing the output in `race_results` and printing it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that maps \"tune_race_anova\" across all_workflows using concrete_folds, grid = 5, seed = 1503, metrics = rmse_only, and a racing control object race_ctrl saving predictions and workflows, storing the output in race_results and printing it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-1-answer
+#| echo: true
+race_ctrl <- control_race(save_pred = TRUE, save_workflow = TRUE)
+
+race_results <- all_workflows |>
+  workflow_map(
+    "tune_race_anova",
+    seed = 1503,
+    resamples = concrete_folds,
+    grid = 5,
+    metrics = rmse_only,
+    control = race_ctrl
+  )
+
+race_results
+```
+
+###
+
+Passing `"tune_race_anova"` as the first argument swaps out standard grid search across all tunable workflows—reflected by `<race[+]>` in the `result` column—while `full_quad_ols` still executes standard resampling (`<rsmp[+]>`).
+
+### Exercise 2
+
+Update that chunk to compare the total number of resampled model fits evaluated in `grid_results` versus `race_results` by counting un-summarized metric rows (`summarize = FALSE`) in each object, reporting `grid_fits`, `race_fits`, `fits_saved`, `pct_evaluated`, and `pct_saved`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-2
+#| echo: false
+learnr2::question(
+  "Update that chunk to compare the total number of resampled model fits evaluated in grid_results versus race_results by counting un-summarized metric rows (summarize = FALSE) in each object, reporting grid_fits, race_fits, fits_saved, pct_evaluated, and pct_saved. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-2-answer
+#| echo: true
+grid_fits <- nrow(collect_metrics(grid_results, summarize = FALSE))
+race_fits <- nrow(collect_metrics(race_results, summarize = FALSE))
+
+tibble(
+  grid_fits = grid_fits,
+  race_fits = race_fits,
+  fits_saved = grid_fits - race_fits,
+  pct_evaluated = 100 * race_fits / grid_fits,
+  pct_saved = 100 * (grid_fits - race_fits) / grid_fits
+)
+```
+
+###
+
+Even with just 5 folds (where all candidates must complete the 3-fold burn-in before elimination begins), ANOVA racing evaluates only `85` of the `140` complete-grid fits (`60.7%`), saving `55` model fits (`39.3%` reduction)—and with 50 resamples as in Chapter 15, racing eliminates over 90% of candidate fits.
+
+### Exercise 3
+
+Update that chunk to rank `race_results` with one best configuration per workflow (`select_best = TRUE`), displaying `wflow_id`, `model`, `.config`, `rmse` (`mean`), `std_err`, and `rank` across all 7 workflows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-3
+#| echo: false
+learnr2::question(
+  "Update that chunk to rank race_results with one best configuration per workflow (select_best = TRUE), displaying wflow_id, model, .config, rmse (mean), std_err, and rank across all 7 workflows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-3-answer
+#| echo: true
+race_results |>
+  rank_results(select_best = TRUE) |>
+  select(wflow_id, model, .config, rmse = mean, std_err, rank)
+```
+
+###
+
+ANOVA racing reproduces the exact 1-through-7 workflow ordering from complete grid search: `Cubist` (`5.14` MPa), `boosting` (`5.63` MPa), `MARS` (`6.23` MPa), `neural_network` (`7.26` MPa), `full_quad_glmnet` (`7.95` MPa), `full_quad_ols` (`7.99` MPa), and `linear_reg` (`10.4` MPa).
+
+### Exercise 4
+
+Update that chunk to inner-join the best per-workflow rankings from `race_results` (`race = mean`, `config_race = .config`) and `grid_results` (`complete = mean`, `config_complete = .config`) by `wflow_id` into `matched_results`, adding the absolute difference `abs_diff` between `race` and `complete` along with `same_config = config_race == config_complete`, and print `matched_results`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-4
+#| echo: false
+learnr2::question(
+  "Update that chunk to inner-join the best per-workflow rankings from race_results (race = mean, config_race = .config) and grid_results (complete = mean, config_complete = .config) by wflow_id into matched_results, adding the absolute difference abs_diff between race and complete along with same_config = config_race == config_complete, and print matched_results. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-4-answer
+#| echo: true
+matched_results <- rank_results(race_results, select_best = TRUE) |>
+  select(wflow_id, model, race = mean, config_race = .config) |>
+  inner_join(
+    rank_results(grid_results, select_best = TRUE) |>
+      select(wflow_id, complete = mean, config_complete = .config),
+    by = "wflow_id"
+  ) |>
+  mutate(
+    abs_diff = abs(race - complete),
+    same_config = config_race == config_complete
+  )
+
+matched_results
+```
+
+###
+
+Every single workflow (`7` of `7`) selects the identical winning `.config` under racing and complete grid search, with `abs_diff = 0` for six workflows and just `0.0640` MPa (`7.26` vs `7.33` MPa, from random weight initialization order) for `neural_network`.
+
+### Exercise 5
+
+Update that chunk to summarize `matched_results` into a single row reporting `n_workflows`, the percentage of workflows choosing the identical configuration `pct_same_config`, the Pearson correlation `pearson_r`, the Spearman rank correlation `spearman_rho`, and `max_abs_diff`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-5
+#| echo: false
+learnr2::question(
+  "Update that chunk to summarize matched_results into a single row reporting n_workflows, the percentage of workflows choosing the identical configuration pct_same_config, the Pearson correlation pearson_r, the Spearman rank correlation spearman_rho, and max_abs_diff. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-5-answer
+#| echo: true
+matched_results |>
+  summarize(
+    n_workflows = n(),
+    pct_same_config = 100 * mean(same_config),
+    pearson_r = cor(race, complete),
+    spearman_rho = cor(race, complete, method = "spearman"),
+    max_abs_diff = max(abs_diff)
+  )
+```
+
+###
+
+Across all `7` workflows, racing achieves `100%` configuration agreement, a Pearson correlation of `1.000`, a Spearman rank correlation of `1`, and a maximum RMSE discrepancy of just `0.0640` MPa—matching Chapter 15's finding that racing preserves model rankings while skipping uncompetitive fits.
+
+### Exercise 6
+
+Update that chunk to plot `race` against `complete` from `matched_results` (reproducing Figure 15.4 of the chapter), adding a dotted 45-degree reference line (`lty = 3`), points, workflow ID labels nudged slightly vertically (`vjust = -0.8`), a 1:1 observed-and-predicted aspect ratio, and axis titles `"Complete Grid RMSE"` and `"Racing RMSE"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-6
+#| echo: false
+learnr2::question(
+  "Update that chunk to plot race against complete from matched_results (reproducing Figure 15.4 of the chapter), adding a dotted 45-degree reference line (lty = 3), points, workflow ID labels nudged slightly vertically (vjust = -0.8), a 1:1 observed-and-predicted aspect ratio, and axis titles \"Complete Grid RMSE\" and \"Racing RMSE\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-6-answer
+#| echo: true
+#| fig-alt: "Scatter plot of Racing RMSE on the y-axis versus Complete Grid RMSE on the x-axis across 7 workflows from 5.14 MPa (Cubist) to 10.4 MPa (linear_reg), overlaid on a dotted 45-degree line of identity. All seven workflow points fall almost exactly on the 45-degree diagonal, confirming near-perfect concordance between ANOVA racing and full grid search."
+matched_results |>
+  ggplot(aes(x = complete, y = race)) +
+  geom_abline(lty = 3) +
+  geom_point(size = 2.2) +
+  geom_text(aes(label = wflow_id), vjust = -0.8, size = 3, check_overlap = TRUE) +
+  coord_obs_pred() +
+  labs(x = "Complete Grid RMSE", y = "Racing RMSE")
+```
+
+###
+
+Every workflow sits directly on the 45-degree identity line from `Cubist` (`5.14` MPa) and `boosting` (`5.63` MPa) up to `linear_reg` (`10.4` MPa), visually confirming that early ANOVA elimination discards losing configurations without distorting winning estimates.
+
+### Exercise 7
+
+Following Section 15.5 of the chapter, update that chunk to extract the `"boosting"` tuning result from `race_results`, select its numerically best hyperparameter configuration on `"rmse"` into `best_results`, and print `best_results`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-7
+#| echo: false
+learnr2::question(
+  "Following Section 15.5 of the chapter, update that chunk to extract the \"boosting\" tuning result from race_results, select its numerically best hyperparameter configuration on \"rmse\" into best_results, and print best_results. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-7-answer
+#| echo: true
+best_results <- race_results |>
+  extract_workflow_set_result("boosting") |>
+  select_best(metric = "rmse")
+
+best_results
+```
+
+###
+
+Extracting `"boosting"` from `race_results` isolates its `tune_race` object and identifies configuration `pre0_mod4_post0` (`tree_depth = 11` and `learn_rate = 0.316`), which substantially outperformed shallow or tiny-learning-rate candidates (`15.9`–`16.0` MPa).
+
+### Exercise 8
+
+Update that chunk to extract the `"boosting"` workflow from `race_results`, finalize it with `best_results`, fit it to the full `743`-mixture training set and evaluate it on the `249`-mixture test set via `concrete_split` with random seed `1504` into `boosting_test_results`, and display its test-set performance metrics. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-8
+#| echo: false
+learnr2::question(
+  "Update that chunk to extract the \"boosting\" workflow from race_results, finalize it with best_results, fit it to the full 743-mixture training set and evaluate it on the 249-mixture test set via concrete_split with random seed 1504 into boosting_test_results, and display its test-set performance metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-8-answer
+#| echo: true
+set.seed(1504)
+boosting_test_results <- race_results |>
+  extract_workflow("boosting") |>
+  finalize_workflow(best_results) |>
+  last_fit(split = concrete_split)
+
+collect_metrics(boosting_test_results)
+```
+
+###
+
+Trained on all `743` training mixtures rather than 80% cross-validation folds, the finalized boosted tree achieves a held-out test RMSE of `4.35` MPa and $R^2 = 0.925$ across the `249` unseen concrete mixtures.
+
+### Exercise 9
+
+Update that chunk to collect test-set predictions from `boosting_test_results`, compute `residual = compressive_strength - .pred` and the absolute error `abs_error`, and summarize test sample size `n_test`, mean absolute error `mae`, median absolute error `median_ae`, 90th-percentile absolute error `q90_ae`, and the proportion of test mixtures predicted within 5 MPa `within_5_mpa`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-9
+#| echo: false
+learnr2::question(
+  "Update that chunk to collect test-set predictions from boosting_test_results, compute residual = compressive_strength - .pred and the absolute error abs_error, and summarize test sample size n_test, mean absolute error mae, median absolute error median_ae, 90th-percentile absolute error q90_ae, and the proportion of test mixtures predicted within 5 MPa within_5_mpa. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-9-answer
+#| echo: true
+test_preds <- collect_predictions(boosting_test_results) |>
+  mutate(
+    residual = compressive_strength - .pred,
+    abs_error = abs(residual)
+  )
+
+test_preds |>
+  summarize(
+    n_test = n(),
+    mae = mean(abs_error),
+    median_ae = median(abs_error),
+    q90_ae = quantile(abs_error, 0.90),
+    within_5_mpa = mean(abs_error <= 5)
+  )
+```
+
+###
+
+Across the `249` held-out mixtures, the finalized model's median absolute error is just `2.04` MPa (`MAE = 3.01` MPa), `78.3%` of predictions fall within `5` MPa of observed laboratory strength, and 90% fall within `7.14` MPa.
+
+### Exercise 10
+
+Update that chunk to attach `.pred`, `residual`, and `abs_error` from `test_preds` to `concrete_test` and display the 6 test mixtures with the largest `abs_error`, showing `cement`, `water`, `age`, `compressive_strength`, `.pred`, `residual`, and `abs_error`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-10
+#| echo: false
+learnr2::question(
+  "Update that chunk to attach .pred, residual, and abs_error from test_preds to concrete_test and display the 6 test mixtures with the largest abs_error, showing cement, water, age, compressive_strength, .pred, residual, and abs_error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-10-answer
+#| echo: true
+concrete_test |>
+  mutate(
+    .pred = test_preds$.pred,
+    residual = test_preds$residual,
+    abs_error = test_preds$abs_error
+  ) |>
+  select(cement, water, age, compressive_strength, .pred, residual, abs_error) |>
+  arrange(desc(abs_error)) |>
+  slice_head(n = 6)
+```
+
+###
+
+The single largest miss (`24.0` MPa: `49.2` MPa observed vs `25.3` MPa predicted) occurs on a `28`-day mixture with relatively low `cement` (`200` $\text{kg/m}^3$) and high `water` (`190` $\text{kg/m}^3$) whose strength derives heavily from supplementary slag or fly ash, explaining why RMSE (`4.35` MPa) exceeds MAE (`3.01` MPa).
+
+### Exercise 11
+
+Create a polished publication-quality observed-versus-predicted test-set plot from `boosting_test_results` (building on Figure 15.5 of the chapter): plot observed `compressive_strength` on the x-axis and `.pred` on the y-axis with a dashed gray 45-degree identity line, semi-transparent points (`alpha = 0.6`), a 1:1 observed-and-predicted aspect ratio, a minimal theme, and a descriptive title, subtitle citing test RMSE (`4.35` MPa) and $R^2$ (`0.925`), axis labels with MPa units, and source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-11
+#| echo: false
+learnr2::question(
+  "Create a polished publication-quality observed-versus-predicted test-set plot from boosting_test_results (building on Figure 15.5 of the chapter): plot observed compressive_strength on the x-axis and .pred on the y-axis with a dashed gray 45-degree identity line, semi-transparent points (alpha = 0.6), a 1:1 observed-and-predicted aspect ratio, a minimal theme, and a descriptive title, subtitle citing test RMSE (4.35 MPa) and R^2 (0.925), axis labels with MPa units, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-11-answer
+#| echo: true
+#| fig-alt: "Scatter plot of predicted versus observed concrete compressive strength (in MPa, from roughly 5 to 80 MPa) across 249 held-out test mixtures with a dashed 45-degree identity line. Points cluster tightly and symmetrically along the 45-degree diagonal across the entire strength range, reflecting a test RMSE of 4.35 MPa and R-squared of 0.925."
+boosting_test_results |>
+  collect_predictions() |>
+  ggplot(aes(x = compressive_strength, y = .pred)) +
+  geom_abline(color = "gray50", linetype = "dashed", linewidth = 0.8) +
+  geom_point(alpha = 0.6, color = "#1b6ca8", size = 2) +
+  coord_obs_pred() +
+  theme_minimal() +
+  labs(
+    title = "Held-Out Concrete Strength Predictions from Finalized Boosted Trees",
+    subtitle = "Test-set RMSE = 4.35 MPa and R-squared = 0.925 across 249 deduplicated concrete formulations",
+    x = "Observed Compressive Strength (MPa)",
+    y = "Predicted Compressive Strength (MPa)",
+    caption = "Source: modeldata::concrete test split (XGBoost finalized via ANOVA racing)"
+  )
+```
+
+###
+
+Predictions track the 45-degree line closely from weak early-age mixes under `10` MPa to high-strength formulations above `75` MPa without systematic curvature or variance blow-up, validating the two-stage workflow-set screening and racing pipeline.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Evaluate ANOVA racing and finalize concrete model
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: racing-and-finalizing-the-best-model-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Evaluate ANOVA racing and finalize concrete model In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+f3b92d1 (HEAD -> main, origin/main) Evaluate ANOVA racing and finalize concrete model
+a4c81e2 Build and tune concrete mixture workflow set
+18c4d90 Initial commit
+```
+
+###
+
+Instead of committing to one Final Model alone, Chapter 20 (*Ensembles of Models*) will show how `grid_results` or `race_results` with saved out-of-fold predictions (`save_pred = TRUE`) can also feed directly into model stacking to blend complementary workflows like `Cubist` and `boosting`.
+
+## Summary
+
+This tutorial covered [Chapter 15: Screening Many Models](https://www.tmwr.org/workflow-sets.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to deduplicate replicate experimental mixtures before splitting, pair multiple recipes and variable selectors with tunable **parsnip** models in a `workflow_set`, customize workflow-specific parameter ranges with `option_add()`, evaluate and rank candidates via `workflow_map()` and `rank_results()`, accelerate screening with ANOVA racing (`"tune_race_anova"`), and finalize a top workflow on the test split with `last_fit()`.
+
+To explore every function for constructing, modifying, and inspecting multi-model screening tables, consult the official [workflowsets package documentation](https://workflowsets.tidymodels.org/). For the statistical derivation behind repeated-measures ANOVA racing in cross-validation, read Max Kuhn's paper "[Futility Analysis in the Cross-Validation of Machine Learning Models](https://arxiv.org/abs/1405.6974)" and inspect I-Cheng Yeh's original laboratory benchmark at the [UCI Concrete Compressive Strength Repository](https://archive.ics.uci.edu/dataset/165/concrete+compressive+strength).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/workflow-sets/blob/main/analysis.qmd`.
+
+###
+
+Your completed `analysis.qmd` documents an end-to-end screening workflow from deduplicating `1,030` concrete test cylinders (`992` unique formulations) through multi-preprocessor tuning, ANOVA racing, and test-set verification (`RMSE = 4.35` MPa, $R^2 = 0.925$).
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/workflow-sets/`.
+
+###
+
+Workflow sets turn ad-hoc model experimentation into a structured, reproducible screening table where every preprocessor, tuning range, and resampling option is tracked alongside cross-validated rankings.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "workflow-sets")
+```

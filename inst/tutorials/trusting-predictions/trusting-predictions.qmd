@@ -1,0 +1,1248 @@
+---
+title: "When Should You Trust Your Predictions?"
+subtitle: "Quantifying prediction uncertainty with equivocal zones and measuring predictor extrapolation with PCA applicability domains."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 19
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(probably)
+library(applicable)
+library(patchwork)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 19: When Should You Trust Your Predictions?](https://www.tmwr.org/trust.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to withhold uncertain classification calls using equivocal zones and prediction standard errors, and how to detect dangerous predictor extrapolation using principal component applicability domains.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `trusting-predictions`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"When Should You Trust Your Predictions?"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named trusting-predictions. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"When Should You Trust Your Predictions?\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+A fitted model will happily return a number for almost any syntactically valid input row, even when the prediction sits on a coin-flip decision boundary or comes from a context far outside the training data.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[probably](https://probably.tidymodels.org/)**, **[applicable](https://applicable.tidymodels.org/)**, **[patchwork](https://patchwork.data-imaginist.com/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, probably, applicable, patchwork, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(probably)
+library(applicable)
+library(patchwork)
+library(scales)
+```
+
+###
+
+Chapter 19 pairs two complementary post-modeling safeguards: **probably** acts on *model outputs* to flag borderline probabilities as equivocal, whereas **applicable** acts on *predictor inputs* to score how far new samples stray from the training distribution.
+
+## Equivocal Zones
+
+Medical diagnostics and high-stakes classifiers often define an *equivocal zone* around a probability cutoff where results are too uncertain to release without follow-up testing. This section reproduces Chapter 19.1's bivariate quadratic simulation to measure the trade-off between accuracy, reportable rate, and prediction standard error.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that defines a helper to simulate two-class data from correlated standard normal predictors `x` and `y` (correlation `0.70`, built from independent standard normals $z_1$ and $z_2$ via $x = z_1$ and $y = 0.7 z_1 + \sqrt{1 - 0.7^2}\, z_2$), noisy log-odds $-1 - 2x - 0.2x^2 + 2y^2 + \varepsilon$ with Gaussian noise standard deviation `0.1`, logistic link probabilities, and factor outcome `class` (`"class_1"` and `"class_2"`). With random seed `1901`, simulate `training_set` (`200` rows) and `testing_set` (`50` rows), then summarize row count `n`, `"class_1"` proportion `prop_class_1`, and predictor correlation `cor_xy` for each split. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that defines a helper to simulate two-class data from correlated standard normal predictors x and y (correlation 0.70, built from independent standard normals z_1 and z_2 via x = z_1 and y = 0.7 * z_1 + sqrt of 1 - 0.7^2 times z_2), noisy log-odds -1 - 2x - 0.2x^2 + 2y^2 + epsilon with Gaussian noise standard deviation 0.1, logistic link probabilities, and factor outcome class (\"class_1\" and \"class_2\"). With random seed 1901, simulate training_set (200 rows) and testing_set (50 rows), then summarize row count n, \"class_1\" proportion prop_class_1, and predictor correlation cor_xy for each split. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-1-answer
+#| echo: true
+simulate_two_classes <- function(n, error = 0.1) {
+  z1 <- rnorm(n)
+  z2 <- rnorm(n)
+  x <- z1
+  y <- 0.7 * z1 + sqrt(1 - 0.7^2) * z2
+  linear_pred <- -1 - 2 * x - 0.2 * x^2 + 2 * y^2 + rnorm(n, sd = error)
+  prob <- binomial()$linkinv(linear_pred)
+  cls <- c("class_1", "class_2")
+  tibble(
+    x = x,
+    y = y,
+    class = factor(if_else(prob > runif(n), cls[1], cls[2]), levels = cls)
+  )
+}
+
+set.seed(1901)
+training_set <- simulate_two_classes(200)
+testing_set  <- simulate_two_classes(50)
+
+bind_rows(
+  training_set |> mutate(split = "training"),
+  testing_set |> mutate(split = "testing")
+) |>
+  summarize(
+    n = n(),
+    prop_class_1 = mean(class == "class_1"),
+    cor_xy = cor(x, y),
+    .by = split
+  )
+```
+
+###
+
+With seed `1901`, `training_set` (`n = 200`) and `testing_set` (`n = 50`) are nearly balanced (`55%` and `56%` `"class_1"`) with strong positive predictor correlation (`0.764` in training and `0.672` in testing), leaving the top-left and bottom-right corners of the `(x, y)` plane sparsely populated.
+
+### Exercise 2
+
+Update that chunk so that after creating `training_set` and `testing_set`, it fits a logistic regression model `two_class_mod` via **[parsnip](https://parsnip.tidymodels.org/)** (`"glm"` engine) using `x`, `y`, $x^2$, and $y^2$ to predict `class` on `training_set`, and prints the tidied parameter estimates with 95% confidence intervals. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-2
+#| echo: false
+learnr2::question(
+  "Update that chunk so that after creating training_set and testing_set, it fits a logistic regression model two_class_mod via parsnip (\"glm\" engine) using x, y, x^2, and y^2 to predict class on training_set, and prints the tidied parameter estimates with 95% confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-2-answer
+#| echo: true
+two_class_mod <- logistic_reg() |>
+  set_engine("glm") |>
+  fit(class ~ x + y + I(x^2) + I(y^2), data = training_set)
+
+tidy(two_class_mod, conf.int = TRUE)
+```
+
+###
+
+Because base R's binomial GLM models the second factor level (`"class_2"`), the fitted coefficients flip sign relative to the `"class_1"` data-generating formula, recovering strong slopes on `x` (`2.23`, $p = 9.15 \times 10^{-9}$) and $y^2$ (`-1.61`, $p = 3.82 \times 10^{-6}$) that trace a curved parabolic boundary.
+
+### Exercise 3
+
+Update that chunk so that it augments `testing_set` with `two_class_mod` predictions (`test_pred`), prints the first 6 rows, and computes test-set `accuracy` and `roc_auc` using **[yardstick](https://yardstick.tidymodels.org/)**. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-3
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it augments testing_set with two_class_mod predictions (test_pred), prints the first 6 rows, and computes test-set accuracy and roc_auc using yardstick. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-3-answer
+#| echo: true
+test_pred <- augment(two_class_mod, testing_set)
+
+head(test_pred, 6)
+
+bind_rows(
+  accuracy(test_pred, truth = class, estimate = .pred_class),
+  roc_auc(test_pred, truth = class, .pred_class_1)
+)
+```
+
+###
+
+Overall test performance is respectable (`accuracy = 0.800`, `roc_auc = 0.873`), yet two of the first four rows already show why hard `0.50` cutoffs fail near the boundary: row 2 (`.pred_class_1 = 0.569`) and row 4 (`.pred_class_1 = 0.511`) both tip barely into `"class_1"` when their true label is `"class_2"`.
+
+### Exercise 4
+
+Update that chunk so that it uses `make_two_class_pred` and `is_equivocal` from **probably** to add `.pred_with_eqz` (with a `0.15` buffer around `0.50`, spanning `0.35` to `0.65`) and boolean `equivocal` to `test_pred`, then counts combinations of `.pred_with_eqz` and `equivocal`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-4
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it uses make_two_class_pred and is_equivocal from probably to add .pred_with_eqz (with a 0.15 buffer around 0.50, spanning 0.35 to 0.65) and boolean equivocal to test_pred, then counts combinations of .pred_with_eqz and equivocal. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-4-answer
+#| echo: true
+lvls <- levels(training_set$class)
+
+test_pred <- test_pred |>
+  mutate(
+    .pred_with_eqz = make_two_class_pred(.pred_class_1, lvls, buffer = 0.15),
+    equivocal = is_equivocal(.pred_with_eqz)
+  )
+
+test_pred |> count(.pred_with_eqz, equivocal)
+```
+
+###
+
+A `0.15` buffer marks `11` of the `50` test predictions (`22%`) as `[EQ]`, leaving `19` reportable `"class_1"` calls and `20` reportable `"class_2"` calls while preserving the original two factor levels as attributes so downstream **yardstick** metrics treat `[EQ]` entries as `NA`.
+
+### Exercise 5
+
+Update that chunk so that it prints the confusion matrix on all `50` test predictions (`.pred_class`) alongside the confusion matrix on reportable predictions only (`.pred_with_eqz`), followed by a two-row summary comparing `accuracy` and `reportable` (`reportable_rate`) at `buffer = 0` versus `buffer = 0.15`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-5
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it prints the confusion matrix on all 50 test predictions (.pred_class) alongside the confusion matrix on reportable predictions only (.pred_with_eqz), followed by a two-row summary comparing accuracy and reportable (reportable_rate) at buffer = 0 versus buffer = 0.15. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-5-answer
+#| echo: true
+conf_mat(test_pred, truth = class, estimate = .pred_class)
+conf_mat(test_pred, truth = class, estimate = .pred_with_eqz)
+
+tibble(
+  rule = c("All predictions (buffer = 0)", "Equivocal zone (buffer = 0.15)"),
+  accuracy = c(
+    accuracy(test_pred, class, .pred_class)$.estimate,
+    accuracy(test_pred, class, .pred_with_eqz)$.estimate
+  ),
+  reportable = c(
+    1.0,
+    reportable_rate(test_pred$.pred_with_eqz)
+  )
+)
+```
+
+###
+
+Withholding the `11` equivocal rows eliminates all `4` false `"class_1"` calls (`19` true `"class_1"`, `0` false `"class_1"`) and lifts accuracy from `80.0%` (`40/50`) to `84.6%` (`33/39`), at the operational cost of declining to report `22%` of incoming samples (`reportable = 0.78`).
+
+### Exercise 6
+
+Update that chunk so that it evaluates `26` equivocal buffer widths from `0` to `0.25` (in steps of `0.01`) on `test_pred`, storing `buffer`, `accuracy`, and `reportable` in `buffer_grid`, and prints the rows for buffers `0`, `0.05`, `0.10`, `0.15`, `0.20`, and `0.25`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-6
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it evaluates 26 equivocal buffer widths from 0 to 0.25 (in steps of 0.01) on test_pred, storing buffer, accuracy, and reportable in buffer_grid, and prints the rows for buffers 0, 0.05, 0.10, 0.15, 0.20, and 0.25. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-6-answer
+#| echo: true
+eq_zone_results <- function(buffer) {
+  eqz <- make_two_class_pred(test_pred$.pred_class_1, lvls, buffer = buffer)
+  tibble(
+    buffer = buffer,
+    accuracy = accuracy_vec(test_pred$class, eqz),
+    reportable = reportable_rate(eqz)
+  )
+}
+
+buffer_grid <- map(seq(0, 0.25, by = 0.01), eq_zone_results) |>
+  list_rbind()
+
+buffer_grid |>
+  filter(round(buffer, 2) %in% c(0, 0.05, 0.10, 0.15, 0.20, 0.25))
+```
+
+###
+
+Widening the buffer to `0.10` already boosts accuracy from `0.800` to `0.841` while keeping `88%` of predictions reportable, whereas pushing all the way to `0.25` reaches `0.909` accuracy only by discarding more than a third of the test set (`reportable = 0.66`).
+
+### Exercise 7
+
+Update that chunk so that it reshapes `buffer_grid` to long format and plots `accuracy` and `reportable` as step curves across `buffer`, mapped to color and line type. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: equivocal-zones-7
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it reshapes buffer_grid to long format and plots accuracy and reportable as step curves across buffer, mapped to color and line type. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-7-answer
+#| echo: true
+#| fig-alt: "Step chart of classification accuracy and reportable rate across equivocal buffer widths from 0 to 0.25 on 50 test samples. Accuracy climbs in discrete steps from 0.80 at buffer 0 to 0.91 at buffer 0.25, while the reportable rate drops steadily from 1.00 down to 0.66."
+buffer_grid |>
+  pivot_longer(-buffer, names_to = "statistic", values_to = "value") |>
+  ggplot(aes(x = buffer, y = value, color = statistic, linetype = statistic)) +
+  geom_step(linewidth = 1.1) +
+  labs(x = "Equivocal Buffer Around 0.50", y = NULL, color = NULL, linetype = NULL)
+```
+
+###
+
+Every upward step in `accuracy` mirrors a downward step in `reportable`: a perfect classifier that refuses `98%` of cases is useless in practice, so choosing a buffer requires weighing error costs against the cost of deferring decisions.
+
+### Exercise 8
+
+Predicted probabilities near `0.50` capture outcome ambiguity, but they ignore *parameter and leverage uncertainty* in sparse regions of predictor space. Update that chunk so that it binds 80% confidence intervals and link-scale standard errors (`type = "conf_int"`, `level = 0.80`, `std_error = TRUE`) onto `test_pred`, computes the delta-method probability standard error `prob_se = .pred_class_1 * .pred_class_2 * .std_error`, and displays the `8` test rows with the largest `prob_se`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-8
+#| echo: false
+learnr2::question(
+  "Predicted probabilities near 0.50 capture outcome ambiguity, but they ignore parameter and leverage uncertainty in sparse regions of predictor space. Update that chunk so that it binds 80% confidence intervals and link-scale standard errors (type = \"conf_int\", level = 0.80, std_error = TRUE) onto test_pred, computes the delta-method probability standard error prob_se = .pred_class_1 * .pred_class_2 * .std_error, and displays the 8 test rows with the largest prob_se. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-8-answer
+#| echo: true
+test_pred_se <- test_pred |>
+  bind_cols(
+    predict(two_class_mod, testing_set, type = "conf_int", level = 0.80, std_error = TRUE)
+  ) |>
+  mutate(prob_se = .pred_class_1 * .pred_class_2 * .std_error)
+
+test_pred_se |>
+  select(x, y, class, .pred_class_1, .std_error, prob_se, .pred_with_eqz) |>
+  arrange(desc(prob_se)) |>
+  slice_head(n = 8)
+```
+
+###
+
+Look at the top row (`x = 0.435`, `y = -1.09`): its predicted probability `.pred_class_1 = 0.345` falls just outside the `[0.35, 0.65]` equivocal band so `.pred_with_eqz` releases `"class_2"`, yet its high off-diagonal leverage inflates `.std_error` to `0.579` and gives it the largest `prob_se` (`0.131`) in the entire test set!
+
+### Exercise 9
+
+Update that chunk so that it summarizes sample count `n` along with the minimum, median, and maximum `prob_se` grouped by `equivocal` on `test_pred_se`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-9
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it summarizes sample count n along with the minimum, median, and maximum prob_se grouped by equivocal on test_pred_se. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-9-answer
+#| echo: true
+test_pred_se |>
+  summarize(
+    n = n(),
+    min_prob_se = min(prob_se),
+    median_prob_se = median(prob_se),
+    max_prob_se = max(prob_se),
+    .by = equivocal
+  )
+```
+
+###
+
+Because Bernoulli variance $p(1-p)$ peaks at $p = 0.50$, the `11` probability-equivocal points have nearly double the median `prob_se` (`0.0711` vs `0.0384`), while the highest maximum `prob_se` (`0.131` vs `0.0885`) occurs among non-equivocal points where predictor extrapolation amplifies `.std_error`.
+
+### Exercise 10
+
+Update that chunk so that it evaluates `two_class_mod` class probabilities and link-scale standard errors across an `80`-by-`80` grid of `x` and `y` from `-3.5` to `3.5` (`grid_pred`), computes `prob_se`, and plots a raster map of `.pred_class_1` overlaid with the `0.50` contour (dashed), the `0.35` and `0.65` equivocal-zone contours (dotted), and `testing_set` points colored and shaped by `class`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: equivocal-zones-10
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it evaluates two_class_mod class probabilities and link-scale standard errors across an 80-by-80 grid of x and y from -3.5 to 3.5 (grid_pred), computes prob_se, and plots a raster map of .pred_class_1 overlaid with the 0.50 contour (dashed), the 0.35 and 0.65 equivocal-zone contours (dotted), and testing_set points colored and shaped by class. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-10-answer
+#| echo: true
+#| fig-alt: "Raster contour map of predicted class_1 probability across predictors x and y from -3.5 to 3.5, overlaid with 50 test set points. A parabolic 0.50 decision contour (dashed) flanked by 0.35 and 0.65 equivocal contours (dotted) separates class_2 inside the rightward-opening parabola from class_1 outside it."
+data_grid <- crossing(
+  x = seq(-3.5, 3.5, length.out = 80),
+  y = seq(-3.5, 3.5, length.out = 80)
+)
+
+grid_pred <- bind_cols(
+  data_grid,
+  predict(two_class_mod, data_grid, type = "prob"),
+  predict(two_class_mod, data_grid, type = "conf_int", level = 0.80, std_error = TRUE)
+) |>
+  mutate(prob_se = .pred_class_1 * .pred_class_2 * .std_error)
+
+ggplot(grid_pred, aes(x = x, y = y)) +
+  geom_raster(aes(fill = .pred_class_1)) +
+  geom_contour(aes(z = .pred_class_1), breaks = 0.50, color = "black", linetype = 2) +
+  geom_contour(aes(z = .pred_class_1), breaks = c(0.35, 0.65), color = "grey30", linetype = 3) +
+  geom_point(data = testing_set, aes(color = class, shape = class), size = 2.4, alpha = 0.85) +
+  scale_fill_gradient2(low = "#FDB863", mid = "white", high = "#B2ABD2", midpoint = 0.50) +
+  scale_color_manual(values = c("#2D004B", "#D95F02")) +
+  coord_equal()
+```
+
+###
+
+The white ribbon between the `0.35` and `0.65` dotted contours captures nearly every misclassified test observation sitting along the parabolic boundary.
+
+### Exercise 11
+
+Improve the spatial uncertainty visualization by combining two side-by-side panels with **patchwork**: panel (a) showing the predicted `"class_1"` probability surface with the `0.50` decision boundary and `0.35`/`0.65` equivocal contours, and panel (b) showing the probability standard error (`prob_se`) surface, both overlaid with `testing_set` points on equal-aspect coordinates, a clean minimal theme, overall title, subtitle summarizing the `84.6%` accuracy at `78%` reportable rate, and source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: equivocal-zones-11
+#| echo: false
+learnr2::question(
+  "Improve the spatial uncertainty visualization by combining two side-by-side panels with patchwork: panel (a) showing the predicted \"class_1\" probability surface with the 0.50 decision boundary and 0.35/0.65 equivocal contours, and panel (b) showing the probability standard error (prob_se) surface, both overlaid with testing_set points on equal-aspect coordinates, a clean minimal theme, overall title, subtitle summarizing the 84.6% accuracy at 78% reportable rate, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: equivocal-zones-11-answer
+#| echo: true
+#| fig-alt: "Two-panel spatial comparison of predicted class_1 probability (left) and probability standard error prob_se (right) across x and y from -3.5 to 3.5 with 50 overlaid test points. Panel (a) highlights the narrow 0.35-to-0.65 equivocal band around the parabolic boundary, while panel (b) shows prob_se flaring past 0.20 where the boundary enters low-density regions at negative x or large negative y."
+p_prob <- ggplot(grid_pred, aes(x = x, y = y)) +
+  geom_raster(aes(fill = .pred_class_1)) +
+  geom_contour(aes(z = .pred_class_1), breaks = 0.50, color = "black", linetype = 2, linewidth = 0.6) +
+  geom_contour(aes(z = .pred_class_1), breaks = c(0.35, 0.65), color = "grey25", linetype = 3, linewidth = 0.5) +
+  geom_point(data = testing_set, aes(shape = class), color = "grey15", size = 2, alpha = 0.8) +
+  scale_fill_gradient2(
+    low = "#FDB863", mid = "white", high = "#8073AC",
+    midpoint = 0.50, labels = label_percent()
+  ) +
+  coord_equal(expand = FALSE) +
+  theme_minimal(base_size = 10) +
+  theme(legend.position = "bottom") +
+  labs(
+    title = "(a) Class 1 Probability & Equivocal Band",
+    x = "Predictor x",
+    y = "Predictor y",
+    fill = "P(class_1)",
+    shape = "True Class"
+  )
+
+p_se <- ggplot(grid_pred, aes(x = x, y = y)) +
+  geom_raster(aes(fill = prob_se)) +
+  geom_contour(aes(z = .pred_class_1), breaks = 0.50, color = "black", linetype = 2, linewidth = 0.6) +
+  geom_point(data = testing_set, aes(shape = class), color = "grey15", size = 2, alpha = 0.8) +
+  scale_fill_distiller(palette = "Blues", direction = 1) +
+  coord_equal(expand = FALSE) +
+  theme_minimal(base_size = 10) +
+  theme(legend.position = "bottom") +
+  labs(
+    title = "(b) Standard Error of Probability",
+    x = "Predictor x",
+    y = "Predictor y",
+    fill = "SE(P)",
+    shape = "True Class"
+  )
+
+(p_prob + p_se) +
+  plot_annotation(
+    title = "Decision-Boundary Equivocal Zones vs. Prediction Standard Error",
+    subtitle = "A 0.15 probability buffer lifts test accuracy from 80.0% to 84.6% (78% reportable), while SE(P) widens in sparse regions",
+    caption = "Source: Simulated correlated bivariate quadratic classification data (n_train = 200, n_test = 50, seed = 1901)"
+  )
+```
+
+###
+
+Panel (b) reveals what probability cutoffs alone miss: standard error stays modest (`~0.07`) where training data densely straddle the boundary near `(0.5, 1.0)`, but swells past `0.20` to the left of the parabola's vertex and along the lower branch where correlated `(x, y)` samples are scarce.
+
+### Exercise 12
+
+Commit `analysis.qmd` with a descriptive commit message such as:
+
+```default
+Add equivocal zone and prediction uncertainty analysis
+```
+
+Push to GitHub. In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: equivocal-zones-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with a descriptive commit message such as: Add equivocal zone and prediction uncertainty analysis Push to GitHub. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a4c91e2 Add equivocal zone and prediction uncertainty analysis
+7b10d3f Load modeling, probably, and applicable packages
+1f8e4a0 Initial commit with analysis.qmd and .gitignore
+```
+
+###
+
+Equivocal zones and probability standard errors protect classification consumers when model outputs signal doubt, setting up Section 2's harder question: what happens when a regression model reports tight prediction intervals during a massive regime shift?
+
+## Determining Model Applicability
+
+Model-based uncertainty intervals do not always warn us when new predictors extrapolate far outside historical experience. Following Chapter 19.2, this section fits a linear regression model on Chicago L-train station ridership from **[modeldata](https://modeldata.tidymodels.org/)**, tests how its 95% prediction intervals behave under a 90% pandemic ridership collapse, and builds a principal component applicability domain with **applicable**.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that loads `Chicago` from **modeldata** (which also loads the character vector `stations` naming `20` lagged station-ridership predictors), keeps `ridership`, `date`, and the `20` `stations` columns, splits the chronological series into `Chicago_train` (the first `n - 14` rows) and `Chicago_test` (the final `14` rows), and summarizes `n`, `start_date`, `end_date`, and `median_ridership` for each split. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that loads Chicago from modeldata (which also loads the character vector stations naming 20 lagged station-ridership predictors), keeps ridership, date, and the 20 stations columns, splits the chronological series into Chicago_train (the first n - 14 rows) and Chicago_test (the final 14 rows), and summarizes n, start_date, end_date, and median_ridership for each split. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-1-answer
+#| echo: true
+data(Chicago)
+
+Chicago_sub <- Chicago |> select(ridership, date, all_of(stations))
+n_chi <- nrow(Chicago_sub)
+
+Chicago_train <- Chicago_sub |> slice(1:(n_chi - 14))
+Chicago_test  <- Chicago_sub |> slice((n_chi - 13):n_chi)
+
+bind_rows(
+  Chicago_train |> mutate(split = "Chicago_train"),
+  Chicago_test |> mutate(split = "Chicago_test")
+) |>
+  summarize(
+    n = n(),
+    start_date = min(date),
+    end_date = max(date),
+    median_ridership = median(ridership),
+    .by = split
+  )
+```
+
+###
+
+`Chicago_train` spans `5,684` consecutive days (`2001-01-22` to `2016-08-14`) with a median Clark and Lake daily ridership of `15.9` thousand riders, followed by the two-week holdout `Chicago_test` (`2016-08-15` to `2016-08-28`, median `20.6` thousand).
+
+### Exercise 2
+
+Update that chunk so that it builds a **[recipes](https://recipes.tidymodels.org/)** preprocessor on `Chicago_train`—expanding `date` into calendar and US holiday features without keeping `date`, creating dummy variables for nominal predictors, removing zero-variance columns, normalizing the `20` `stations` predictors, and compressing `stations` into `10` principal components—then fits a linear regression workflow `lm_fit`, binds point predictions and 95% prediction intervals onto `Chicago_test` (`res_test`), prints the first `5` rows, and computes `rmse`, `rsq`, and `mae`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-2
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it builds a recipes preprocessor on Chicago_train—expanding date into calendar and US holiday features without keeping date, creating dummy variables for nominal predictors, removing zero-variance columns, normalizing the 20 stations predictors, and compressing stations into 10 principal components—then fits a linear regression workflow lm_fit, binds point predictions and 95% prediction intervals onto Chicago_test (res_test), prints the first 5 rows, and computes rmse, rsq, and mae. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-2-answer
+#| echo: true
+base_recipe <- recipe(ridership ~ ., data = Chicago_train) |>
+  step_date(date) |>
+  step_holiday(date, keep_original_cols = FALSE) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors()) |>
+  step_normalize(all_of(stations)) |>
+  step_pca(all_of(stations), num_comp = 10)
+
+lm_fit <- workflow() |>
+  add_recipe(base_recipe) |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  fit(data = Chicago_train)
+
+res_test <- bind_cols(
+  predict(lm_fit, Chicago_test),
+  predict(lm_fit, Chicago_test, type = "pred_int"),
+  Chicago_test
+)
+
+res_test |>
+  select(date, ridership, .pred, .pred_lower, .pred_upper) |>
+  slice_head(n = 5)
+
+metrics(res_test, truth = ridership, estimate = .pred)
+```
+
+###
+
+On the two-week August 2016 test window, this simple principal-component regression tracks daily Clark and Lake volume within roughly a thousand riders (`rmse = 0.999`, `rsq = 0.991`, `mae = 0.782`), with observed weekday values like `20.6` sitting squarely inside their 95% prediction intervals (`16.4` to `24.7`).
+
+### Exercise 3
+
+Now test what would happen if `lm_fit` remained in production during the June 2020 COVID-19 transit collapse. Update that chunk so that it builds `Chicago_pandemic` from the June 1–14, 2016 slice of `Chicago_sub`, shifting `date` forward `4` years to `2020-06-01` through `2020-06-14` and scaling `ridership` and all `20` `stations` columns to `10%` of their June 2016 values (rounded to `3` decimal places), then compares `n`, `mean_observed`, `mean_predicted`, `mean_pi_width` (`.pred_upper - .pred_lower`), and `rmse` across `"August 2016 (Test)"` and `"June 2020 (Pandemic)"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-3
+#| echo: false
+learnr2::question(
+  "Now test what would happen if lm_fit remained in production during the June 2020 COVID-19 transit collapse. Update that chunk so that it builds Chicago_pandemic from the June 1–14, 2016 slice of Chicago_sub, shifting date forward 4 years to 2020-06-01 through 2020-06-14 and scaling ridership and all 20 stations columns to 10% of their June 2016 values (rounded to 3 decimal places), then compares n, mean_observed, mean_predicted, mean_pi_width (.pred_upper - .pred_lower), and rmse across \"August 2016 (Test)\" and \"June 2020 (Pandemic)\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-3-answer
+#| echo: true
+Chicago_pandemic <- Chicago_sub |>
+  filter(date >= as.Date("2016-06-01"), date <= as.Date("2016-06-14")) |>
+  mutate(
+    date = date + years(4),
+    across(c(ridership, all_of(stations)), \(v) round(v * 0.10, 3))
+  )
+
+res_pandemic <- bind_cols(
+  predict(lm_fit, Chicago_pandemic),
+  predict(lm_fit, Chicago_pandemic, type = "pred_int"),
+  Chicago_pandemic
+)
+
+bind_rows(
+  res_test |> mutate(period = "August 2016 (Test)"),
+  res_pandemic |> mutate(period = "June 2020 (Pandemic)")
+) |>
+  summarize(
+    n = n(),
+    mean_observed = mean(ridership),
+    mean_predicted = mean(.pred),
+    mean_pi_width = mean(.pred_upper - .pred_lower),
+    rmse = rmse_vec(ridership, .pred),
+    .by = period
+  )
+```
+
+###
+
+Even though observed daily ridership plunges from `16.7` thousand to `1.79` thousand, day-of-week dummy indicators still drive `mean_predicted` to `17.0` thousand (`rmse = 16.4`, sixteen times worse than `0.999`), while the 95% prediction interval width barely budges (`8.37` vs `8.27`)!
+
+### Exercise 4
+
+Update that chunk so that it plots observed `ridership` points, `.pred` lines, and 95% prediction interval ribbons (`.pred_lower` to `.pred_upper`) across `date` in two faceted panels (`scales = "free_x"`) comparing `"August 2016 (Test)"` and `"June 2020 (Pandemic)"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: determining-model-applicability-4
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it plots observed ridership points, .pred lines, and 95% prediction interval ribbons (.pred_lower to .pred_upper) across date in two faceted panels (scales = \"free_x\") comparing \"August 2016 (Test)\" and \"June 2020 (Pandemic)\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-4-answer
+#| echo: true
+#| fig-alt: "Two-panel time-series plot of observed daily ridership points, linear model prediction lines, and 95% prediction interval ribbons for August 15-28, 2016 (left) and June 1-14, 2020 (right). In August 2016 the weekday-weekend cycle near 21 thousand and 4 thousand riders sits cleanly inside the ribbon, whereas in June 2020 weekday predictions still surge past 21 thousand while actual ridership stays flat below 2.5 thousand."
+bind_rows(
+  res_test |> mutate(period = "August 2016 (Test)"),
+  res_pandemic |> mutate(period = "June 2020 (Pandemic)")
+) |>
+  ggplot(aes(x = date)) +
+  geom_ribbon(aes(ymin = .pred_lower, ymax = .pred_upper), fill = "steelblue", alpha = 0.2) +
+  geom_line(aes(y = .pred), linewidth = 0.8) +
+  geom_point(aes(y = ridership), color = "#D95F02", size = 2.2) +
+  facet_wrap(~ period, scales = "free_x") +
+  labs(x = NULL, y = "Daily Ridership (thousands)")
+```
+
+###
+
+Linear regression prediction intervals widen only slightly with Mahalanobis leverage ($1/n$ scales the leverage term over `5,684` training rows), so every single June 2020 weekday misses its 95% interval by roughly `18` thousand riders without triggering an internal model alarm.
+
+### Exercise 5
+
+Before using **applicable** on all `20` stations, build Chapter 19.2's two-station PCA intuition from scratch using `California` and `Austin`. Update that chunk so that it preps a two-component normalized PCA recipe (`pca_rec`) on `California` and `Austin` from `Chicago_train`, computes Euclidean `distance` from the training PCA center `(PC1_mean, PC2_mean)` for all `5,684` training days, prints the `50%`, `90%`, `99%`, and `100%` training distance quantiles, and evaluates `PC1`, `PC2`, `distance`, and empirical training percentile `pctl` for day `1` of `Chicago_test` (`"Aug 2016 day 1"`) and day `6` of `Chicago_pandemic` (`"Jun 2020 day 6"`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-5
+#| echo: false
+learnr2::question(
+  "Before using applicable on all 20 stations, build Chapter 19.2's two-station PCA intuition from scratch using California and Austin. Update that chunk so that it preps a two-component normalized PCA recipe (pca_rec) on California and Austin from Chicago_train, computes Euclidean distance from the training PCA center (PC1_mean, PC2_mean) for all 5,684 training days, prints the 50%, 90%, 99%, and 100% training distance quantiles, and evaluates PC1, PC2, distance, and empirical training percentile pctl for day 1 of Chicago_test (\"Aug 2016 day 1\") and day 6 of Chicago_pandemic (\"Jun 2020 day 6\"). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-5-answer
+#| echo: true
+pca_rec <- recipe(~ California + Austin, data = Chicago_train) |>
+  step_normalize(California, Austin) |>
+  step_pca(California, Austin, num_comp = 2) |>
+  prep()
+
+training_pca <- bake(pca_rec, new_data = NULL)
+pca_center <- training_pca |>
+  summarize(PC1_mean = mean(PC1), PC2_mean = mean(PC2))
+
+training_pca <- training_pca |>
+  mutate(
+    distance = sqrt((PC1 - pca_center$PC1_mean)^2 + (PC2 - pca_center$PC2_mean)^2)
+  )
+
+quantile(training_pca$distance, probs = c(0.50, 0.90, 0.99, 1.00))
+
+two_pts <- bind_rows(
+  Chicago_test |> slice(1) |> mutate(sample = "Aug 2016 day 1"),
+  Chicago_pandemic |> slice(6) |> mutate(sample = "Jun 2020 day 6")
+)
+
+two_pts_pca <- bake(pca_rec, new_data = two_pts) |>
+  mutate(
+    sample = two_pts$sample,
+    distance = sqrt((PC1 - pca_center$PC1_mean)^2 + (PC2 - pca_center$PC2_mean)^2),
+    pctl = map_dbl(distance, \(d) mean(training_pca$distance <= d) * 100)
+  )
+
+two_pts_pca
+```
+
+###
+
+`Aug 2016 day 1` sits right at the training median (`distance = 1.28`, `51.8`th percentile vs `50%` quantile `1.24`), whereas `Jun 2020 day 6` lands at `distance = 3.43` (`100`th percentile), beyond the single most extreme day (`3.16`) in `15` years of training history!
+
+### Exercise 6
+
+Update that chunk so that it pairs two **patchwork** panels illustrating the two-station reference distribution: a left panel drawing faint segments from `(PC1_mean, PC2_mean)` to `training_pca` points overlaid with `"Aug 2016 day 1"` (blue dashed segment and triangle) and `"Jun 2020 day 6"` (red solid segment and circle), and a right panel plotting a histogram of `training_pca$distance` with vertical lines for both points. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: determining-model-applicability-6
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it pairs two patchwork panels illustrating the two-station reference distribution: a left panel drawing faint segments from (PC1_mean, PC2_mean) to training_pca points overlaid with \"Aug 2016 day 1\" (blue dashed segment and triangle) and \"Jun 2020 day 6\" (red solid segment and circle), and a right panel plotting a histogram of training_pca$distance with vertical lines for both points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-6-answer
+#| echo: true
+#| fig-alt: "Two-panel patchwork plot of the California and Austin PCA reference distribution across 5,684 training days. On the left, PC1-PC2 radial segments form weekday and weekend clusters with Aug 2016 day 1 nestled at distance 1.28 and Jun 2020 day 6 protruding to PC1 = -3.43; on the right, the reference distance histogram peaks near 0.9 and 2.1 with the red Jun 2020 line past the upper tail at 3.43."
+p_seg <- ggplot(training_pca) +
+  geom_segment(
+    aes(x = pca_center$PC1_mean, y = pca_center$PC2_mean, xend = PC1, yend = PC2),
+    alpha = 0.04
+  ) +
+  geom_segment(
+    data = filter(two_pts_pca, sample == "Aug 2016 day 1"),
+    aes(x = pca_center$PC1_mean, y = pca_center$PC2_mean, xend = PC1, yend = PC2),
+    color = "#1F78B4", linetype = 2, linewidth = 0.9
+  ) +
+  geom_segment(
+    data = filter(two_pts_pca, sample == "Jun 2020 day 6"),
+    aes(x = pca_center$PC1_mean, y = pca_center$PC2_mean, xend = PC1, yend = PC2),
+    color = "#E31A1C", linewidth = 0.9
+  ) +
+  geom_point(
+    data = filter(two_pts_pca, sample == "Aug 2016 day 1"),
+    aes(x = PC1, y = PC2), color = "#1F78B4", shape = 17, size = 3
+  ) +
+  geom_point(
+    data = filter(two_pts_pca, sample == "Jun 2020 day 6"),
+    aes(x = PC1, y = PC2), color = "#E31A1C", shape = 16, size = 3
+  ) +
+  coord_equal() +
+  labs(x = "Component 1", y = "Component 2", title = "PCA Distances to Center")
+
+p_hist <- ggplot(training_pca, aes(x = distance)) +
+  geom_histogram(bins = 30, fill = "grey70", color = "white") +
+  geom_vline(xintercept = two_pts_pca$distance[1], color = "#1F78B4", linetype = 2, linewidth = 0.9) +
+  geom_vline(xintercept = two_pts_pca$distance[2], color = "#E31A1C", linewidth = 0.9) +
+  labs(x = "Distance to Training Center", y = "Days", title = "Reference Distribution")
+
+p_seg + p_hist
+```
+
+###
+
+Notice the bimodal histogram in the right panel: weekday rush hours sit near `distance = 0.9` while quieter weekends form a secondary hump near `2.1`, yet the red June 2020 line (`3.43`) falls completely off the right edge of both regimes.
+
+### Exercise 7
+
+Scale up to all `20` lagged station predictors using `apd_pca` from **applicable** with `threshold = 0.99` (retaining enough components to explain `99%` of predictor variance). Update that chunk so that it fits `pca_stat` on the `20` `stations` columns of `Chicago_train`, prints `pca_stat`, and displays the `distance` and `percentile` rows at percentiles `25`, `50`, `75`, `95`, `99`, and `100` from `pca_stat$pctls`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-7
+#| echo: false
+learnr2::question(
+  "Scale up to all 20 lagged station predictors using apd_pca from applicable with threshold = 0.99 (retaining enough components to explain 99% of predictor variance). Update that chunk so that it fits pca_stat on the 20 stations columns of Chicago_train, prints pca_stat, and displays the distance and percentile rows at percentiles 25, 50, 75, 95, 99, and 100 from pca_stat$pctls. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-7-answer
+#| echo: true
+pca_stat <- apd_pca(
+  ~ .,
+  data = Chicago_train |> select(all_of(stations)),
+  threshold = 0.99
+)
+
+pca_stat
+
+pca_stat$pctls |>
+  filter(percentile %in% c(25, 50, 75, 95, 99, 100)) |>
+  select(percentile, distance)
+```
+
+###
+
+Because daily entries across Chicago's L network move together, just `9` principal components capture `99%` of the variance across all `20` stations, with half of training days below `distance = 3.73`, `99%` below `8.49`, and a 15-year training maximum of `9.68`.
+
+### Exercise 8
+
+Update that chunk so that it visualizes the cumulative reference distribution of training distances stored in `pca_stat` using `autoplot` on `distance`, labeling the x-axis `"PCA Distance to Training Center"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: determining-model-applicability-8
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it visualizes the cumulative reference distribution of training distances stored in pca_stat using autoplot on distance, labeling the x-axis \"PCA Distance to Training Center\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-8-answer
+#| echo: true
+#| fig-alt: "Cumulative percentile curve of 9-component PCA distances across the Chicago training set from applicable::autoplot. Percentiles climb steeply from distance 1.5 to 4.0 (reaching the 50th percentile at 3.73), pause across the weekday-weekend gap around 4.5, and rise again past 7.69 at the 95th percentile and 8.49 at the 99th percentile."
+autoplot(pca_stat, distance) +
+  labs(x = "PCA Distance to Training Center")
+```
+
+###
+
+The flat shelf near the `55`th–`65`th percentiles (`distance` `4.0` to `5.0`) separates typical weekday commuter traffic below `4.0` from weekend and holiday ridership between `5.0` and `8.5`.
+
+### Exercise 9
+
+Update that chunk so that it uses `score` from **applicable** to score both `Chicago_test` and `Chicago_pandemic` against `pca_stat`, first printing the `distance` and `distance_pctl` columns for the first `5` days of `Chicago_test`, and then summarizing `min_dist`, `median_dist`, `max_dist`, the proportion of days exceeding the 99th-percentile training distance (`8.49`), and the proportion exceeding the 100th-percentile training maximum (`9.68`) for each period. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-9
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it uses score from applicable to score both Chicago_test and Chicago_pandemic against pca_stat, first printing the distance and distance_pctl columns for the first 5 days of Chicago_test, and then summarizing min_dist, median_dist, max_dist, the proportion of days exceeding the 99th-percentile training distance (8.49), and the proportion exceeding the 100th-percentile training maximum (9.68) for each period. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-9-answer
+#| echo: true
+q99_dist <- pca_stat$pctls |> filter(percentile == 99) |> pull(distance)
+max_train_dist <- max(pca_stat$pctls$distance)
+
+score(pca_stat, Chicago_test) |>
+  select(starts_with("distance")) |>
+  slice_head(n = 5)
+
+scores_both <- bind_rows(
+  bind_cols(res_test, score(pca_stat, Chicago_test)) |> mutate(period = "August 2016 (Test)"),
+  bind_cols(res_pandemic, score(pca_stat, Chicago_pandemic)) |> mutate(period = "June 2020 (Pandemic)")
+)
+
+scores_both |>
+  summarize(
+    min_dist = min(distance),
+    median_dist = median(distance),
+    max_dist = max(distance),
+    prop_above_p99 = mean(distance >= q99_dist),
+    prop_above_max = mean(distance > max_train_dist),
+    .by = period
+  )
+```
+
+###
+
+Every August 2016 test day sits comfortably inside the training distribution (`distance` `3.50` to `5.59`, `47.4`th to `76.4`th percentiles, `0%` above `8.49`), whereas `100%` of the June 2020 pandemic days (`9.65` to `10.7`) exceed the 99th-percentile cutoff `8.49` and `64.3%` (`9/14`) surpass the 15-year training maximum `9.68`!
+
+### Exercise 10
+
+Update that chunk so that it adds `abs_error` (`|ridership - .pred|`), `pi_width` (`.pred_upper - .pred_lower`), and an applicability `status` flag (`"Extrapolation (distance >= P99)"` when `distance >= q99_dist`, otherwise `"Applicable (distance < P99)"`) to `scores_both`, then summarizes `n`, `mean_distance`, `mean_pi_width`, and `rmse` by `period` and `status`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-10
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it adds abs_error (|ridership - .pred|), pi_width (.pred_upper - .pred_lower), and an applicability status flag (\"Extrapolation (distance >= P99)\" when distance >= q99_dist, otherwise \"Applicable (distance < P99)\") to scores_both, then summarizes n, mean_distance, mean_pi_width, and rmse by period and status. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-10-answer
+#| echo: true
+scores_flagged <- scores_both |>
+  mutate(
+    abs_error = abs(ridership - .pred),
+    pi_width = .pred_upper - .pred_lower,
+    status = if_else(
+      distance >= q99_dist,
+      "Extrapolation (distance >= P99)",
+      "Applicable (distance < P99)"
+    )
+  )
+
+scores_flagged |>
+  summarize(
+    n = n(),
+    mean_distance = mean(distance),
+    mean_pi_width = mean(pi_width),
+    rmse = rmse_vec(ridership, .pred),
+    .by = c(period, status)
+  )
+```
+
+###
+
+Pairing `lm_fit` with `pca_stat` cleanly separates trustworthy predictions from catastrophic extrapolation: while `mean_pi_width` stays falsely reassuring (`8.27` vs `8.37`), the `distance >= 8.49` rule catches all `14` pandemic days (`mean_distance = 10.0`, `rmse = 16.4`) and retains all `14` valid August 2016 forecasts (`mean_distance = 4.73`, `rmse = 0.999`).
+
+### Exercise 11
+
+Create a polished publication-quality plot of `abs_error` (y-axis, in thousands of daily riders) against `distance` (x-axis, 20-station PCA distance) across `scores_flagged`, encoding `period` with color and shape, adding vertical reference lines at the 95th (`7.69`, dotted) and 99th (`8.49`, dashed) training distance percentiles, a minimal theme, clear axis and legend labels, title, subtitle citing the RMSE jump (`0.999` vs `16.4`) and `8.49` cutoff, and source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: determining-model-applicability-11
+#| echo: false
+learnr2::question(
+  "Create a polished publication-quality plot of abs_error (y-axis, in thousands of daily riders) against distance (x-axis, 20-station PCA distance) across scores_flagged, encoding period with color and shape, adding vertical reference lines at the 95th (7.69, dotted) and 99th (8.49, dashed) training distance percentiles, a minimal theme, clear axis and legend labels, title, subtitle citing the RMSE jump (0.999 vs 16.4) and 8.49 cutoff, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: determining-model-applicability-11-answer
+#| echo: true
+#| fig-alt: "Scatter plot of absolute daily ridership prediction error (in thousands) versus 20-station PCA applicability distance for 14 August 2016 test days and 14 June 2020 pandemic days, with vertical lines at the 95th (7.69) and 99th (8.49) training percentiles. All 14 August 2016 points cluster between distances 3.5 and 5.6 with errors under 2.3 thousand riders, whereas all 14 June 2020 points lie beyond distance 9.6 with weekday errors near 20 thousand riders."
+q95_dist <- pca_stat$pctls |> filter(percentile == 95) |> pull(distance)
+
+ggplot(scores_flagged, aes(x = distance, y = abs_error, color = period, shape = period)) +
+  geom_vline(xintercept = q95_dist, linetype = 3, color = "grey45", linewidth = 0.7) +
+  geom_vline(xintercept = q99_dist, linetype = 2, color = "grey20", linewidth = 0.8) +
+  annotate("text", x = q95_dist - 0.15, y = 19.5, label = "Training P95 (7.69)", angle = 90, vjust = -0.3, size = 3, color = "grey35") +
+  annotate("text", x = q99_dist - 0.15, y = 19.5, label = "Training P99 (8.49)", angle = 90, vjust = -0.3, size = 3, color = "grey15") +
+  geom_point(size = 3, alpha = 0.88) +
+  scale_color_manual(values = c("August 2016 (Test)" = "#1B9E77", "June 2020 (Pandemic)" = "#D95F02")) +
+  theme_minimal() +
+  labs(
+    title = "Chicago Ridership Prediction Error vs. PCA Applicability Distance",
+    subtitle = "A P99 applicability cutoff (8.49) flags 100% of pandemic extrapolations (RMSE = 16.4 vs. 0.999 in Aug 2016)",
+    x = "20-Station PCA Distance to Training Center (99% Variance Threshold)",
+    y = "Absolute Prediction Error (thousands of daily riders)",
+    color = "Evaluation Window",
+    shape = "Evaluation Window",
+    caption = "Source: modeldata::Chicago (5,684 training days, 2001–2016) and simulated 90% pandemic ridership drop"
+  )
+```
+
+###
+
+Even within June 2020, notice the two vertical clusters beyond `distance = 9.6`: weekend pandemic predictions err by `3` to `5` thousand riders because weekend ridership was already modest before 2020, whereas weekday pandemic predictions err by `19` to `21` thousand riders—yet `pca_stat` flags all `14` days before a single forecast reaches downstream planners.
+
+### Exercise 12
+
+Commit `analysis.qmd` with a descriptive commit message such as:
+
+```default
+Add PCA applicability domain analysis for Chicago ridership
+```
+
+Push to GitHub. In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: determining-model-applicability-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with a descriptive commit message such as: Add PCA applicability domain analysis for Chicago ridership Push to GitHub. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+9e2b71c Add PCA applicability domain analysis for Chicago ridership
+a4c91e2 Add equivocal zone and prediction uncertainty analysis
+7b10d3f Load modeling, probably, and applicable packages
+```
+
+###
+
+**applicable** also accepts a preprocessing `recipe` directly in `apd_pca` (scoring engineered features rather than raw columns) and provides Jaccard similarity methods (`apd_similarity`) when all predictors are binary fingerprints.
+
+## Summary
+
+This tutorial covered [Chapter 19: When Should You Trust Your Predictions?](https://www.tmwr.org/trust.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to define classification equivocal zones with **probably**, balance accuracy gains against reportable rates, distinguish outcome ambiguity from parameter standard errors, and score out-of-sample predictor extrapolation with PCA applicability domains in **applicable**.
+
+To explore multi-class equivocal zones, threshold optimization, and probability calibration, read the [**probably** package vignettes](https://probably.tidymodels.org/articles/). For deeper mathematical background on applicability domains, isolation scores, and leverage diagnostics, consult the [**applicable** documentation](https://applicable.tidymodels.org/articles/) and Kuhn and Johnson's [*Feature Engineering and Selection*](https://bookdown.org/max/FES/).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/trusting-predictions/blob/main/analysis.qmd`.
+
+###
+
+Deploying a model without output equivocal checks and input applicability scoring leaves automated pipelines blind to both borderline ambiguity and structural regime shifts.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/trusting-predictions/`.
+
+###
+
+Pairing **probably** on the outcome side with **applicable** on the feature side turns a black-box point predictor into a self-monitoring system that knows when to abstain.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "trusting-predictions")
+```

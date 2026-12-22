@@ -1,0 +1,1205 @@
+---
+title: "Ensembles of Models"
+subtitle: "Stacking heterogeneous model configurations by blending out-of-sample predictions with regularized meta-learning."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 20
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(stacks)
+library(workflowsets)
+library(rules)
+library(baguette)
+library(modeldata)
+library(broom)
+library(scales)
+tidymodels_prefer()
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 20: Ensembles of Models](https://www.tmwr.org/ensembles.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to assemble out-of-sample resampling predictions into a data stack, blend candidate model configurations with a nonnegative lasso meta-learner, fit the retained ensemble members on the full training set, and evaluate regression and classification ensembles on held-out test data.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `ensemble-models`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Ensembles of Models"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named ensemble-models. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Ensembles of Models\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Bagging, random forests, and boosting aggregate predictions across many versions of the same base learner, such as decision trees. *Model stacking* generalizes ensembling by combining predictions from candidate models of any type — such as rule ensembles, splines, elastic nets, single trees, and bagged trees — into one blended prediction.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[stacks](https://stacks.tidymodels.org/)**, **[workflowsets](https://workflowsets.tidymodels.org/)**, **[rules](https://rules.tidymodels.org/)**, **[baguette](https://baguette.tidymodels.org/)**, **[modeldata](https://modeldata.tidymodels.org/)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, resolving function conflicts in favor of **tidymodels**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, stacks, workflowsets, rules, baguette, modeldata, broom, and scales, resolving function conflicts in favor of tidymodels, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(stacks)
+library(workflowsets)
+library(rules)
+library(baguette)
+library(modeldata)
+library(broom)
+library(scales)
+tidymodels_prefer()
+```
+
+###
+
+Building a stacked ensemble in **stacks** proceeds in three stages: assembling out-of-sample resampling predictions into a training matrix, fitting a regularized meta-learning model to blend those candidate columns, and fitting only the retained *candidate members* on the full training set.
+
+## Stacking regression models for concrete strength
+
+In Chapter 15, multiple regression workflows predicted the compressive strength (in megapascals, MPa) of concrete mixtures in `concrete` from eight ingredient and curing-age predictors. Here we tune five diverse model families across cross-validation folds, stack their out-of-sample predictions, blend them via nonnegative lasso regression, and test whether the ensemble beats the strongest single learner on held-out mixtures.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that deduplicates replicate concrete formulas in `concrete` by averaging `compressive_strength` across identical predictor combinations, splits the deduplicated mixtures 3:1 into `concrete_train` and `concrete_test` stratified on `compressive_strength` with random seed `1501`, and prints a summary table with `raw_rows`, `unique_mixtures`, `train_rows`, `test_rows`, `train_mean`, and `test_mean`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that deduplicates replicate concrete formulas in concrete by averaging compressive_strength across identical predictor combinations, splits the deduplicated mixtures 3:1 into concrete_train and concrete_test stratified on compressive_strength with random seed 1501, and prints a summary table with raw_rows, unique_mixtures, train_rows, test_rows, train_mean, and test_mean. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-1-answer
+#| echo: true
+concrete_dedup <- concrete |>
+  group_by(pick(-compressive_strength)) |>
+  summarize(compressive_strength = mean(compressive_strength), .groups = "drop")
+
+set.seed(1501)
+concrete_split <- initial_split(concrete_dedup, strata = compressive_strength)
+concrete_train <- training(concrete_split)
+concrete_test  <- testing(concrete_split)
+
+tibble(
+  raw_rows = nrow(concrete),
+  unique_mixtures = nrow(concrete_dedup),
+  train_rows = nrow(concrete_train),
+  test_rows = nrow(concrete_test),
+  train_mean = mean(concrete_train$compressive_strength),
+  test_mean = mean(concrete_test$compressive_strength)
+)
+```
+
+###
+
+Averaging replicate batches collapses `1,030` raw tests into `992` distinct ingredient mixtures (`743` training mixtures with mean `35.2` MPa and `249` test mixtures with mean `34.8` MPa). Deduplicating before splitting prevents identical concrete formulas from landing in both splits and artificially deflating test error.
+
+### Exercise 2
+
+Update that chunk so that, with random seed `1502`, it creates 5-fold cross-validation resamples (`concrete_folds`) stratified on `compressive_strength` and tunes five regression workflows over a 4-point grid with seed `1503` while saving out-of-sample predictions and workflow objects for stacking: raw-predictor `MARS` (**[earth](https://cran.r-project.org/package=earth)** with tuned product degree), `CART` (**[rpart](https://cran.r-project.org/package=rpart)** tree with tuned cost complexity and minimum node size), `CART_bagged` (`10` bagged **rpart** trees with no tuning parameters), and `Cubist` (`5`-committee **[Cubist](https://topepo.github.io/Cubist/)** rule ensemble with tuned neighbor count), plus normalized quadratic-plus-interaction `full_quad_linear_reg` (**[glmnet](https://glmnet.stanford.edu/)** elastic net with tuned penalty and mixture). Add `#| message: false` to the chunk and print the best cross-validated RMSE configuration per workflow sorted by rank. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-2
+#| echo: false
+learnr2::question(
+  "Update that chunk so that, with random seed 1502, it creates 5-fold cross-validation resamples (concrete_folds) stratified on compressive_strength and tunes five regression workflows over a 4-point grid with seed 1503 while saving out-of-sample predictions and workflow objects for stacking: raw-predictor MARS (earth with tuned product degree), CART (rpart tree with tuned cost complexity and minimum node size), CART_bagged (10 bagged rpart trees with no tuning parameters), and Cubist (5-committee Cubist rule ensemble with tuned neighbor count), plus normalized quadratic-plus-interaction full_quad_linear_reg (glmnet elastic net with tuned penalty and mixture). Add #| message: false to the chunk and print the best cross-validated RMSE configuration per workflow sorted by rank. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-2-answer
+#| echo: true
+#| message: false
+set.seed(1502)
+concrete_folds <- vfold_cv(concrete_train, v = 5, strata = compressive_strength)
+
+poly_rec <- recipe(compressive_strength ~ ., data = concrete_train) |>
+  step_normalize(all_predictors()) |>
+  step_poly(all_predictors()) |>
+  step_interact(~ all_predictors():all_predictors())
+
+simple_set <- workflow_set(
+  preproc = list(
+    simple = workflow_variables(outcomes = compressive_strength, predictors = everything())
+  ),
+  models = list(
+    MARS = mars(prod_degree = tune()) |> set_engine("earth") |> set_mode("regression"),
+    CART = decision_tree(cost_complexity = tune(), min_n = tune()) |>
+      set_engine("rpart") |> set_mode("regression"),
+    CART_bagged = bag_tree() |> set_engine("rpart", times = 10L) |> set_mode("regression"),
+    Cubist = cubist_rules(committees = 5, neighbors = tune()) |> set_engine("Cubist")
+  )
+)
+
+quad_set <- workflow_set(
+  preproc = list(full_quad = poly_rec),
+  models = list(
+    linear_reg = linear_reg(penalty = tune(), mixture = tune()) |> set_engine("glmnet")
+  )
+)
+
+concrete_wflows <- bind_rows(simple_set, quad_set) |>
+  mutate(wflow_id = gsub("^simple_", "", wflow_id))
+
+concrete_res <- concrete_wflows |>
+  workflow_map(
+    seed = 1503,
+    resamples = concrete_folds,
+    grid = 4,
+    control = control_stack_grid()
+  )
+
+concrete_res |>
+  rank_results(rank_metric = "rmse", select_best = TRUE) |>
+  filter(.metric == "rmse") |>
+  select(wflow_id, model, .config, rmse = mean, std_err, rank)
+```
+
+###
+
+Passing `control_stack_grid()` sets `save_pred = TRUE` and `save_workflow = TRUE`, which **stacks** requires so every candidate has out-of-sample predictions and a refittable workflow. Among individual learners, `Cubist` (`pre0_mod2_post0`) leads at `5.14` MPa cross-validated RMSE (`SE = 0.129`), ahead of `CART_bagged` (`5.97`), `MARS` (`6.29`), `full_quad_linear_reg` (`6.44`), and `CART` (`7.37`).
+
+### Exercise 3
+
+Update that chunk to initialize an empty data stack, add `concrete_res` as candidate members (`concrete_stack`), convert the stack to a tibble, and print the first 5 rows of `compressive_strength` alongside the bagged tree, MARS, and Cubist candidate prediction columns, matching Table 20.1 of the chapter. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-3
+#| echo: false
+learnr2::question(
+  "Update that chunk to initialize an empty data stack, add concrete_res as candidate members (concrete_stack), convert the stack to a tibble, and print the first 5 rows of compressive_strength alongside the bagged tree, MARS, and Cubist candidate prediction columns, matching Table 20.1 of the chapter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-3-answer
+#| echo: true
+concrete_stack <- stacks() |>
+  add_candidates(concrete_res)
+
+concrete_stack |>
+  as_tibble() |>
+  select(
+    compressive_strength,
+    starts_with("CART_bagged"),
+    starts_with("MARS"),
+    starts_with("Cubist")
+  ) |>
+  slice_head(n = 5)
+```
+
+###
+
+`stacks() |> add_candidates()` assembles a `743`-by-`16` tibble: one row per training mixture, the observed outcome `compressive_strength`, and `15` out-of-sample prediction columns (`1` for untuned `CART_bagged`, `2` for `MARS` product degrees 1 and 2, and `4` each for `CART`, `Cubist`, and `full_quad_linear_reg`). When repeated cross-validation or bootstrapping produces multiple hold-out predictions per sample, `add_candidates()` averages them into one prediction per row and candidate member.
+
+### Exercise 4
+
+Update that chunk to compute all pairwise Pearson correlations among the `15` candidate prediction columns in `concrete_stack` and summarize the number of candidate pairs (`n_pairs`), `min_cor`, `q25_cor`, `median_cor`, `q75_cor`, and `max_cor`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-4
+#| echo: false
+learnr2::question(
+  "Update that chunk to compute all pairwise Pearson correlations among the 15 candidate prediction columns in concrete_stack and summarize the number of candidate pairs (n_pairs), min_cor, q25_cor, median_cor, q75_cor, and max_cor. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-4-answer
+#| echo: true
+cand_cor <- concrete_stack |>
+  as_tibble() |>
+  select(-compressive_strength) |>
+  cor()
+
+upper_cors <- cand_cor[upper.tri(cand_cor)]
+
+tibble(
+  n_pairs = length(upper_cors),
+  min_cor = min(upper_cors),
+  q25_cor = unname(quantile(upper_cors, 0.25)),
+  median_cor = median(upper_cors),
+  q75_cor = unname(quantile(upper_cors, 0.75)),
+  max_cor = max(upper_cors)
+)
+```
+
+###
+
+Across all `105` pairs of candidate prediction columns, even the lowest correlation is `0.609`, the median is `0.923`, a quarter exceed `0.952`, and neighboring configurations reach `1.000`. Severe multicollinearity among base learners makes unpenalized ordinary least squares unstable and motivates fitting the meta-learner with a lasso penalty and nonnegative coefficient constraints.
+
+### Exercise 5
+
+Update that chunk to blend `concrete_stack` over an 8-point log-spaced penalty grid from $10^{-2}$ to $10^{-0.5}$ using `10` internal bootstrap resamples (`times = 10`) and random seed `2002` (`ens`). Reshape `ens`'s internal resampling metrics into one row per `penalty` showing `rmse`, `rsq`, and `num_members`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-5
+#| echo: false
+learnr2::question(
+  "Update that chunk to blend concrete_stack over an 8-point log-spaced penalty grid from 10^-2 to 10^-0.5 using 10 internal bootstrap resamples (times = 10) and random seed 2002 (ens). Reshape ens's internal resampling metrics into one row per penalty showing rmse, rsq, and num_members. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-5-answer
+#| echo: true
+set.seed(2002)
+ens <- blend_predictions(
+  concrete_stack,
+  penalty = 10^seq(-2, -0.5, length = 8),
+  times = 10
+)
+
+ens$metrics |>
+  pivot_wider(id_cols = penalty, names_from = .metric, values_from = mean)
+```
+
+###
+
+`blend_predictions()` resamples the data stack internally to tune the nonnegative lasso meta-learner, achieving its lowest resampled `rmse` (`4.87` MPa, `SE = 0.0355`, $R^2 = 0.906$) at `penalty = 0.01` with `5.3` average active members — beating the best single `Cubist` candidate's `5.14` MPa cross-validated RMSE.
+
+### Exercise 6
+
+Update that chunk to inspect the four `Cubist` candidate configurations in `ens` — showing each configuration's `member` ID, `neighbors` value, and blended `coef` — so you can see which rule-based models survived lasso selection. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-6
+#| echo: false
+learnr2::question(
+  "Update that chunk to inspect the four Cubist candidate configurations in ens — showing each configuration's member ID, neighbors value, and blended coef — so you can see which rule-based models survived lasso selection. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-6-answer
+#| echo: true
+collect_parameters(ens, "Cubist")
+```
+
+###
+
+`collect_parameters()` links each candidate column back to its tuning hyperparameters: out of four `Cubist` candidates (`0`, `3`, `6`, and `9` nearest neighbors), nonnegative lasso assigns `0.549` weight exclusively to the 3-neighbor configuration (`Cubistpre0_mod2_post0`) and zeroes out the other three redundant rule ensembles.
+
+### Exercise 7
+
+Update that chunk to extract all nonzero coefficients (including the intercept) from the fitted **glmnet** meta-learner inside `ens`, sorted from largest `estimate` to smallest. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-7
+#| echo: false
+learnr2::question(
+  "Update that chunk to extract all nonzero coefficients (including the intercept) from the fitted glmnet meta-learner inside ens, sorted from largest estimate to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-7-answer
+#| echo: true
+tidy(ens$coefs) |>
+  filter(estimate != 0) |>
+  arrange(desc(estimate))
+```
+
+###
+
+Out of `15` candidates, `6` receive positive blending weights spanning all five model types (`Cubist` at `0.549`, `CART_bagged` at `0.165`, `MARS` at `0.115`, `CART` at `0.115`, and two quadratic elastic-net configurations at `0.0812` and `0.0101`), summing to `1.035` alongside a small `-1.12` MPa intercept.
+
+### Exercise 8
+
+At this point `ens` knows *how* to weight those `6` candidates, but none of their workflows have been fitted to the full `743`-row `concrete_train` dataset yet. Update that chunk to fit the retained members (`ens_fit`), predict on `concrete_test` (`249` mixtures) with `members = TRUE` so both `.pred` and individual member columns are returned, and compute test-set `rmse` and `rsq` for `.pred` alongside all `6` member columns sorted from lowest `rmse` to highest. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-8
+#| echo: false
+learnr2::question(
+  "At this point ens knows how to weight those 6 candidates, but none of their workflows have been fitted to the full 743-row concrete_train dataset yet. Update that chunk to fit the retained members (ens_fit), predict on concrete_test (249 mixtures) with members = TRUE so both .pred and individual member columns are returned, and compute test-set rmse and rsq for .pred alongside all 6 member columns sorted from lowest rmse to highest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-8-answer
+#| echo: true
+ens_fit <- fit_members(ens)
+
+ens_test_pred <- predict(ens_fit, concrete_test, members = TRUE) |>
+  bind_cols(select(concrete_test, compressive_strength))
+
+ens_test_pred |>
+  pivot_longer(-compressive_strength, names_to = "member", values_to = "prediction") |>
+  summarize(
+    rmse = rmse_vec(compressive_strength, prediction),
+    rsq = rsq_vec(compressive_strength, prediction),
+    .by = member
+  ) |>
+  arrange(rmse)
+```
+
+###
+
+`fit_members()` refits only the `6` nonzero workflows on `concrete_train` instead of all `15` candidates. On the `249` held-out test mixtures, the stacked ensemble `.pred` achieves `RMSE = 3.78` MPa and $R^2 = 0.943$, outperforming every individual member including `Cubist` (`RMSE = 3.87` MPa, $R^2 = 0.941`) and `CART_bagged` (`RMSE = 4.84` MPa, $R^2 = 0.906`).
+
+### Exercise 9
+
+Update that chunk to plot the resampling diagnostic profile of `ens` across the 8 lasso penalty values (`num_members`, `rmse`, and `rsq`), matching Figure 20.2 of the chapter. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-9
+#| echo: false
+learnr2::question(
+  "Update that chunk to plot the resampling diagnostic profile of ens across the 8 lasso penalty values (num_members, rmse, and rsq), matching Figure 20.2 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-9-answer
+#| echo: true
+#| fig-alt: "Three-panel line plot from autoplot of the blended concrete ensemble across lasso penalty values from 0.01 to 0.316 on a log-10 x-axis. Average retained members stay near 5.3 to 5.4 across the grid while resampled RMSE holds flat at 4.87 MPa up to penalty 0.118 before rising to 4.89 MPa at 0.316, with R-squared steady at 0.906."
+autoplot(ens)
+```
+
+###
+
+Even at `penalty = 0.01`, Breiman's nonnegativity constraint already eliminates nearly two thirds of the `15` candidates (retaining `5.3` members on average across bootstrap splits), and `rmse` stays flat at `4.87` MPa until penalties above `0.118` begin overshrinking the `Cubist` and `CART_bagged` weights toward `4.89` MPa.
+
+### Exercise 10
+
+Update that chunk to plot a rough horizontal bar chart of test-set RMSE on `concrete_test` comparing the Stacked Ensemble (`.pred`) against the best fitted member from each of the five model types (`Cubist`, `CART_bagged`, `full_quad_linear_reg`, `MARS`, and `CART`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-10
+#| echo: false
+learnr2::question(
+  "Update that chunk to plot a rough horizontal bar chart of test-set RMSE on concrete_test comparing the Stacked Ensemble (.pred) against the best fitted member from each of the five model types (Cubist, CART_bagged, full_quad_linear_reg, MARS, and CART). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-10-answer
+#| echo: true
+#| fig-alt: "Horizontal bar chart of held-out test RMSE in MPa across six models on 249 concrete mixtures. Stacked Ensemble has the shortest bar at 3.78 MPa, followed by Cubist Rules at 3.87, Bagged CART at 4.84, Quadratic Elastic Net at 5.53, MARS Splines at 5.84, and CART Tree at 5.85 MPa."
+ens_test_pred |>
+  pivot_longer(-compressive_strength, names_to = "member", values_to = "prediction") |>
+  summarize(rmse = rmse_vec(compressive_strength, prediction), .by = member) |>
+  mutate(
+    model_type = case_when(
+      member == ".pred" ~ "Stacked Ensemble",
+      str_starts(member, "Cubist") ~ "Cubist Rules",
+      str_starts(member, "CART_bagged") ~ "Bagged CART",
+      str_starts(member, "full_quad") ~ "Quadratic Elastic Net",
+      str_starts(member, "MARS") ~ "MARS Splines",
+      TRUE ~ "CART Tree"
+    )
+  ) |>
+  summarize(rmse = min(rmse), .by = model_type) |>
+  ggplot(aes(x = rmse, y = fct_reorder(model_type, -rmse))) +
+  geom_col()
+```
+
+###
+
+Although `MARS Splines` (`5.84` MPa) and `CART Tree` (`5.85` MPa) have `50%` higher standalone RMSE than `Cubist Rules` (`3.87` MPa), giving them modest `0.115` weights alongside `Cubist` (`0.549`), `Bagged CART` (`0.165`), and `Quadratic Elastic Net` (`0.091`) cancels local prediction errors and lowers ensemble RMSE to `3.78` MPa.
+
+### Exercise 11
+
+Improve that `concrete_test` RMSE comparison plot for publication. Highlight `"Stacked Ensemble"` against `"Single Member"` using color, add formatted MPa value labels next to each bar, expand the x-axis upper limit slightly so labels fit cleanly, add human-readable axis titles, a declarative title, a subtitle stating the `3.78` MPa ensemble RMSE ($R^2 = 0.943$) versus `3.87` MPa for Cubist rules alone, and a source caption naming `modeldata::concrete` (`249` held-out test mixtures). Use a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-11
+#| echo: false
+learnr2::question(
+  "Improve that concrete_test RMSE comparison plot for publication. Highlight \"Stacked Ensemble\" against \"Single Member\" using color, add formatted MPa value labels next to each bar, expand the x-axis upper limit slightly so labels fit cleanly, add human-readable axis titles, a declarative title, a subtitle stating the 3.78 MPa ensemble RMSE (R^2 = 0.943) versus 3.87 MPa for Cubist rules alone, and a source caption naming modeldata::concrete (249 held-out test mixtures). Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-11-answer
+#| echo: true
+#| fig-alt: "Polished horizontal bar chart comparing held-out test RMSE in megapascals across the Stacked Ensemble and the five constituent model families on 249 concrete mixtures. The highlighted Stacked Ensemble achieves the lowest RMSE at 3.78 MPa, edging out Cubist Rules (3.87 MPa), Bagged CART (4.84 MPa), Quadratic Elastic Net (5.53 MPa), MARS Splines (5.84 MPa), and CART Tree (5.85 MPa)."
+ens_test_pred |>
+  pivot_longer(-compressive_strength, names_to = "member", values_to = "prediction") |>
+  summarize(rmse = rmse_vec(compressive_strength, prediction), .by = member) |>
+  mutate(
+    model_type = case_when(
+      member == ".pred" ~ "Stacked Ensemble",
+      str_starts(member, "Cubist") ~ "Cubist Rules",
+      str_starts(member, "CART_bagged") ~ "Bagged CART",
+      str_starts(member, "full_quad") ~ "Quadratic Elastic Net",
+      str_starts(member, "MARS") ~ "MARS Splines",
+      TRUE ~ "CART Tree"
+    ),
+    role = if_else(model_type == "Stacked Ensemble", "Stacked Ensemble", "Single Member")
+  ) |>
+  summarize(rmse = min(rmse), role = first(role), .by = model_type) |>
+  ggplot(aes(x = rmse, y = fct_reorder(model_type, -rmse), fill = role)) +
+  geom_col(width = 0.68) +
+  geom_text(aes(label = sprintf("%.2f MPa", rmse)), hjust = -0.12, size = 3.5) +
+  scale_x_continuous(
+    labels = label_number(suffix = " MPa"),
+    expand = expansion(mult = c(0, 0.18))
+  ) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Concrete Compressive Strength Test Error: Stacked Ensemble vs. Base Learners",
+    subtitle = "Blending 6 candidate members lowers test RMSE to 3.78 MPa (R^2 = 0.943), beating Cubist rules alone (3.87 MPa)",
+    x = "Test-Set Root Mean Squared Error",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: Yeh (1998) concrete mixtures via modeldata::concrete (249 held-out unique test mixtures)"
+  )
+```
+
+###
+
+Stacking typically yields incremental but reliable gains over the strongest single model (`3.78` vs. `3.87` MPa, a `2.3%` RMSE reduction) at the computational cost of maintaining and predicting from six fitted workflows instead of one.
+
+### Exercise 12
+
+Commit and push `analysis.qmd` with a clear message:
+
+```default
+Complete concrete regression stacking analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: stacking-regression-models-for-concrete-strength-12
+#| echo: false
+learnr2::question(
+  "Commit and push analysis.qmd with a clear message: Complete concrete regression stacking analysis. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a4c8e12 Complete concrete regression stacking analysis
+7b2f903 Load tidymodels and stacks packages
+19d3e5a Initial commit with analysis.qmd and .gitignore
+```
+
+###
+
+With regression stacking complete, the next section applies **stacks** to binary classification — where out-of-sample *class probabilities* become the predictors of a regularized logistic meta-learner.
+
+## Stacking heterogeneous classifiers
+
+For classification ensembles, Chapter 20 highlights three key mechanics: predicted class probabilities carry far more information for stacking than hard class labels, binary probability columns for one class sum to `1` with the complementary class, and even a single validation split can supply the out-of-sample predictions for a data stack. Here we stack four heterogeneous classifier families on the nonlinear two-class benchmark `bivariate_train`, `bivariate_val`, and `bivariate_test` from **modeldata**.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that combines `bivariate_train`, `bivariate_val`, and `bivariate_test` with a `split` label and summarizes row count `n`, `"One"` count `n_one`, and `"One"` proportion `prop_one` for each split. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that combines bivariate_train, bivariate_val, and bivariate_test with a split label and summarizes row count n, \"One\" count n_one, and \"One\" proportion prop_one for each split. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-1-answer
+#| echo: true
+bind_rows(
+  mutate(bivariate_train, split = "train"),
+  mutate(bivariate_val, split = "val"),
+  mutate(bivariate_test, split = "test")
+) |>
+  summarize(
+    n = n(),
+    n_one = sum(Class == "One"),
+    prop_one = mean(Class == "One"),
+    .by = split
+  )
+```
+
+###
+
+Across `bivariate_train` (`1,009` observations, `63.0%` `"One"`), `bivariate_val` (`300` observations, `67.3%` `"One"`), and `bivariate_test` (`710` observations, `65.1%` `"One"`), two strongly right-skewed numeric predictors `A` and `B` separate two curved, overlapping classes.
+
+### Exercise 2
+
+Replace the code in that chunk so that, with random seed `2010`, it creates 5-fold stratified cross-validation folds (`biv_folds`) on `bivariate_train`, defines a Yeo-Johnson transformation plus normalization recipe on `A` and `B`, and tunes four classification workflows over a 4-point grid with seed `2011` and stacking grid control (`biv_res`): `glmnet` regularized logistic regression, `mars` (**earth** degree-2 multivariate adaptive regression splines with tuned term count), `bag_tree` (`10` bagged **rpart** trees with tuned `min_n`), and `tree` (**rpart** classification tree with tuned cost complexity and `min_n`). Add `#| message: false` to the chunk and print each workflow's best cross-validated `roc_auc` sorted by rank. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, with random seed 2010, it creates 5-fold stratified cross-validation folds (biv_folds) on bivariate_train, defines a Yeo-Johnson transformation plus normalization recipe on A and B, and tunes four classification workflows over a 4-point grid with seed 2011 and stacking grid control (biv_res): glmnet regularized logistic regression, mars (earth degree-2 multivariate adaptive regression splines with tuned term count), bag_tree (10 bagged rpart trees with tuned min_n), and tree (rpart classification tree with tuned cost complexity and min_n). Add #| message: false to the chunk and print each workflow's best cross-validated roc_auc sorted by rank. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-2-answer
+#| echo: true
+#| message: false
+set.seed(2010)
+biv_folds <- vfold_cv(bivariate_train, v = 5, strata = Class)
+
+biv_rec <- recipe(Class ~ A + B, data = bivariate_train) |>
+  step_YeoJohnson(all_predictors()) |>
+  step_normalize(all_predictors())
+
+biv_wflows <- workflow_set(
+  preproc = list(yeo = biv_rec),
+  models = list(
+    glmnet = logistic_reg(penalty = tune(), mixture = tune()) |> set_engine("glmnet"),
+    mars = mars(num_terms = tune(), prod_degree = 2) |>
+      set_engine("earth") |> set_mode("classification"),
+    bag_tree = bag_tree(min_n = tune()) |>
+      set_engine("rpart", times = 10L) |> set_mode("classification"),
+    tree = decision_tree(cost_complexity = tune(), min_n = tune()) |>
+      set_engine("rpart") |> set_mode("classification")
+  )
+) |>
+  mutate(wflow_id = gsub("^yeo_", "", wflow_id))
+
+biv_res <- biv_wflows |>
+  workflow_map(
+    seed = 2011,
+    resamples = biv_folds,
+    grid = 4,
+    control = control_stack_grid()
+  )
+
+biv_res |>
+  rank_results(rank_metric = "roc_auc", select_best = TRUE) |>
+  filter(.metric == "roc_auc") |>
+  select(wflow_id, model, .config, roc_auc = mean, std_err, rank)
+```
+
+###
+
+After Yeo-Johnson transformation straightens the skewed `(A, B)` geometry, smooth `mars` (`ROC AUC = 0.847`, `SE = 0.00652`) and `glmnet` (`0.847`, `SE = 0.00638`) tie at the top, whereas axis-aligned `bag_tree` (`0.822`) and single `tree` (`0.778`) splits struggle along the diagonal boundary.
+
+### Exercise 3
+
+Update that chunk to assemble `biv_res` into a data stack (`biv_stack`), convert it to a tibble, and summarize `rows`, `total_cols`, `pred_one_cols`, `pred_two_cols`, and `max_prob_sum_diff` (the maximum absolute difference from `1` when adding `.pred_One_glmnetpre0_mod1_post0` and `.pred_Two_glmnetpre0_mod1_post0`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-3
+#| echo: false
+learnr2::question(
+  "Update that chunk to assemble biv_res into a data stack (biv_stack), convert it to a tibble, and summarize rows, total_cols, pred_one_cols, pred_two_cols, and max_prob_sum_diff (the maximum absolute difference from 1 when adding .pred_One_glmnetpre0_mod1_post0 and .pred_Two_glmnetpre0_mod1_post0). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-3-answer
+#| echo: true
+biv_stack <- stacks() |>
+  add_candidates(biv_res)
+
+biv_stack_tbl <- as_tibble(biv_stack)
+
+tibble(
+  rows = nrow(biv_stack_tbl),
+  total_cols = ncol(biv_stack_tbl),
+  pred_one_cols = sum(str_starts(names(biv_stack_tbl), "\\.pred_One_")),
+  pred_two_cols = sum(str_starts(names(biv_stack_tbl), "\\.pred_Two_")),
+  max_prob_sum_diff = max(
+    abs(
+      biv_stack_tbl$.pred_One_glmnetpre0_mod1_post0 +
+        biv_stack_tbl$.pred_Two_glmnetpre0_mod1_post0 - 1
+    )
+  )
+)
+```
+
+###
+
+`biv_stack` stores `1,009` rows and `33` columns (`Class` plus `16` `.pred_One_*` and `16` `.pred_Two_*` probability columns across the `16` candidate classifiers). Because `.pred_One + .pred_Two = 1` identically (`max_prob_sum_diff = 0`), one class's probability column per candidate carries the full binary signal when blending.
+
+### Exercise 4
+
+Chapter 20 notes that simple validation sets also work with **stacks** because **tidymodels** treats a validation split as a single resample. Update that chunk to construct a single validation resample (`biv_val_rset`) pairing `bivariate_train` (`1,009` analysis rows) with `bivariate_val` (`300` assessment rows), tune `biv_wflows` across `biv_val_rset` with seed `2011` and `grid = 4`, add the results to a data stack (`biv_val_stack`), and compare the row and column counts of the 5-fold CV stack (`biv_stack`) versus the validation stack (`biv_val_stack`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-4
+#| echo: false
+learnr2::question(
+  "Chapter 20 notes that simple validation sets also work with stacks because tidymodels treats a validation split as a single resample. Update that chunk to construct a single validation resample (biv_val_rset) pairing bivariate_train (1,009 analysis rows) with bivariate_val (300 assessment rows), tune biv_wflows across biv_val_rset with seed 2011 and grid = 4, add the results to a data stack (biv_val_stack), and compare the row and column counts of the 5-fold CV stack (biv_stack) versus the validation stack (biv_val_stack). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-4-answer
+#| echo: true
+#| message: false
+biv_val_rset <- manual_rset(
+  list(make_splits(bivariate_train, bivariate_val)),
+  ids = "validation"
+)
+
+biv_val_res <- biv_wflows |>
+  workflow_map(
+    seed = 2011,
+    resamples = biv_val_rset,
+    grid = 4,
+    control = control_stack_grid()
+  )
+
+biv_val_stack <- stacks() |>
+  add_candidates(biv_val_res)
+
+tibble(
+  scheme = c("5-fold cross-validation", "Single validation set"),
+  stack_rows = c(nrow(as_tibble(biv_stack)), nrow(as_tibble(biv_val_stack))),
+  stack_cols = c(ncol(as_tibble(biv_stack)), ncol(as_tibble(biv_val_stack)))
+)
+```
+
+###
+
+Both stacks expose the exact same `33` columns, while `biv_val_stack` fits the meta-learner on the `300` held-out rows of `bivariate_val` in one fifth the base-model compute time instead of the `1,009` cross-validated training rows of `biv_stack`.
+
+### Exercise 5
+
+Return to the 5-fold CV stack `biv_stack` (`1,009` rows) for stronger meta-learner precision. Update that chunk to blend `biv_stack` over an 8-point log-spaced penalty grid from $10^{-4}$ to $10^{-1}$ using `10` internal bootstrap resamples (`times = 10`) and random seed `2012` (`biv_ens`), and print the resampled `accuracy`, `brier_class`, `roc_auc`, and `num_members` at the optimal penalty. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-5
+#| echo: false
+learnr2::question(
+  "Return to the 5-fold CV stack biv_stack (1,009 rows) for stronger meta-learner precision. Update that chunk to blend biv_stack over an 8-point log-spaced penalty grid from 10^-4 to 10^-1 using 10 internal bootstrap resamples (times = 10) and random seed 2012 (biv_ens), and print the resampled accuracy, brier_class, roc_auc, and num_members at the optimal penalty. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-5-answer
+#| echo: true
+set.seed(2012)
+biv_ens <- blend_predictions(
+  biv_stack,
+  penalty = 10^seq(-4, -1, length = 8),
+  times = 10
+)
+
+biv_ens$metrics |>
+  filter(penalty == biv_ens$penalty$penalty) |>
+  select(penalty, .metric, mean, std_err)
+```
+
+###
+
+For a binary factor outcome, `blend_predictions()` fits a nonnegative lasso logistic regression meta-learner, selecting `penalty = 0.0373` with resampled `roc_auc = 0.859` (`SE = 0.00390`), `brier_class = 0.151`, `accuracy = 0.790`, and just `2.1` average active members — improving on the `0.847` cross-validated ROC AUC of the best individual workflow.
+
+### Exercise 6
+
+Update that chunk to reshape `biv_ens`'s internal resampling metrics across all 8 tested `penalty` values into columns `penalty`, `roc_auc`, `brier_class`, `accuracy`, and `num_members` so you can trace how stronger shrinkage prunes the classifier ensemble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-6
+#| echo: false
+learnr2::question(
+  "Update that chunk to reshape biv_ens's internal resampling metrics across all 8 tested penalty values into columns penalty, roc_auc, brier_class, accuracy, and num_members so you can trace how stronger shrinkage prunes the classifier ensemble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-6-answer
+#| echo: true
+biv_ens$metrics |>
+  pivot_wider(id_cols = penalty, names_from = .metric, values_from = mean) |>
+  select(penalty, roc_auc, brier_class, accuracy, num_members)
+```
+
+###
+
+Moving `penalty` up from $10^{-4}$ to `0.0373` halves the average ensemble size from `4.4` to `2.1` members while lifting resampled `roc_auc` from `0.858` to `0.859`, before heavy penalization at `0.10` inflates `brier_class` from `0.151` to `0.161` and drops `accuracy` to `0.771`.
+
+### Exercise 7
+
+Update that chunk to extract the nonzero terms (`term`, `estimate`, `penalty`) from the fitted logistic meta-learner inside `biv_ens`, sorted from largest `estimate` to smallest. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-7
+#| echo: false
+learnr2::question(
+  "Update that chunk to extract the nonzero terms (term, estimate, penalty) from the fitted logistic meta-learner inside biv_ens, sorted from largest estimate to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-7-answer
+#| echo: true
+tidy(biv_ens$coefs) |>
+  filter(estimate != 0) |>
+  arrange(desc(estimate))
+```
+
+###
+
+Out of `16` candidate classifiers across four distinct model families, the lasso meta-learner retains just `2` members — `.pred_Two_glmnetpre0_mod3_post0` (`2.71`) and `.pred_Two_marspre0_mod4_post0` (`1.69`) with log-odds intercept `-2.31` — completely dropping `bag_tree` and `tree` while using only the `"Two"` probability columns since `"One"` is redundant.
+
+### Exercise 8
+
+Update that chunk to fit those `2` retained member workflows on the full `1,009`-row `bivariate_train` dataset (`biv_ens_fit`), bind `bivariate_test` (`710` rows) with hard-class predictions and member-level probability predictions (`type = "prob", members = TRUE`), and print the first 5 rows of `A`, `B`, `Class`, `.pred_class`, `.pred_One`, and the two member `.pred_One_*` columns. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-8
+#| echo: false
+learnr2::question(
+  "Update that chunk to fit those 2 retained member workflows on the full 1,009-row bivariate_train dataset (biv_ens_fit), bind bivariate_test (710 rows) with hard-class predictions and member-level probability predictions (type = \"prob\", members = TRUE), and print the first 5 rows of A, B, Class, .pred_class, .pred_One, and the two member .pred_One_* columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-8-answer
+#| echo: true
+biv_ens_fit <- fit_members(biv_ens)
+
+biv_test_pred <- bind_cols(
+  bivariate_test,
+  predict(biv_ens_fit, bivariate_test),
+  predict(biv_ens_fit, bivariate_test, type = "prob", members = TRUE)
+)
+
+biv_test_pred |>
+  select(A, B, Class, .pred_class, starts_with(".pred_One")) |>
+  slice_head(n = 5)
+```
+
+###
+
+Passing `members = TRUE` exposes how the logistic meta-learner blends probabilities row by row: on Row 1 (`A = 742`, `B = 68.8`, true `"One"`), `glmnet` estimates `0.909` and `mars` moderates the ensemble probability to `0.865`, while near the decision boundary on Row 4 (`A = 1983`, `B = 112`), `glmnet`'s `0.504` combines with `mars` to yield `.pred_One = 0.530`.
+
+### Exercise 9
+
+Update that chunk to evaluate held-out test `roc_auc`, `brier_class`, and `accuracy` (using a `0.5` cutoff on `.pred_One`) across all `710` rows of `bivariate_test` for the Stacked Ensemble (`.pred_One`) and its two individual member classifiers (`glmnet` and `mars`), sorted from highest `roc_auc` to lowest. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-9
+#| echo: false
+learnr2::question(
+  "Update that chunk to evaluate held-out test roc_auc, brier_class, and accuracy (using a 0.5 cutoff on .pred_One) across all 710 rows of bivariate_test for the Stacked Ensemble (.pred_One) and its two individual member classifiers (glmnet and mars), sorted from highest roc_auc to lowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-9-answer
+#| echo: true
+biv_test_pred |>
+  select(Class, starts_with(".pred_One")) |>
+  pivot_longer(-Class, names_to = "member", values_to = "prob_one") |>
+  summarize(
+    roc_auc = roc_auc_vec(Class, prob_one),
+    brier = brier_class_vec(Class, prob_one),
+    accuracy = mean(if_else(prob_one >= 0.5, "One", "Two") == Class),
+    .by = member
+  ) |>
+  arrange(desc(roc_auc))
+```
+
+###
+
+On the `710`-row held-out test set, the two-member stack achieves the highest `roc_auc` (`0.862` vs. `0.861` for `glmnet` and `0.857` for `mars`) and highest classification `accuracy` (`78.3%` vs. `77.9%` for both individual models), confirming that combining linear log-odds with hinge-spline features sharpens ranking and boundary placement.
+
+### Exercise 10
+
+Update that chunk to plot the member blending weights of `biv_ens` (`type = "weights"`), matching Figure 20.3's weight inspection for a stacked model. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-10
+#| echo: false
+learnr2::question(
+  "Update that chunk to plot the member blending weights of biv_ens (type = \"weights\"), matching Figure 20.3's weight inspection for a stacked model. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-10-answer
+#| echo: true
+#| fig-alt: "Horizontal bar chart of nonnegative lasso blending weights for the bivariate classification ensemble. Only two members appear, both predicting class Two: logistic_reg with weight 2.71 and mars with weight 1.69."
+autoplot(biv_ens, "weights")
+```
+
+###
+
+`autoplot(biv_ens, "weights")` makes sparsity visually immediate: `logistic_reg` (`2.71`) and `mars` (`1.69`) account for all ensemble weight, while every `bag_tree` and `decision_tree` configuration was shrunk all the way to zero.
+
+### Exercise 11
+
+Update that chunk to compute test-set ROC curves on `bivariate_test` for the Stacked Ensemble, Logistic Regression (`glmnet`), and MARS Splines (`mars`) and draw a rough line plot of `sensitivity` against `1 - specificity` with a dashed diagonal reference line. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-11
+#| echo: false
+learnr2::question(
+  "Update that chunk to compute test-set ROC curves on bivariate_test for the Stacked Ensemble, Logistic Regression (glmnet), and MARS Splines (mars) and draw a rough line plot of sensitivity against 1 - specificity with a dashed diagonal reference line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-11-answer
+#| echo: true
+#| fig-alt: "ROC curve plot of sensitivity versus 1 minus specificity on 710 bivariate_test observations for Stacked Ensemble, Logistic Regression, and MARS Splines against a dashed 45-degree chance diagonal. All three curves rise steeply into the upper-left corner near AUC 0.86, with the Stacked Ensemble hugging the outer envelope across intermediate false-positive rates."
+biv_test_pred |>
+  select(
+    Class,
+    `Stacked Ensemble` = .pred_One,
+    `Logistic Regression` = .pred_One_glmnetpre0_mod3_post0,
+    `MARS Splines` = .pred_One_marspre0_mod4_post0
+  ) |>
+  pivot_longer(-Class, names_to = "model", values_to = "prob_one") |>
+  group_by(model) |>
+  roc_curve(truth = Class, prob_one) |>
+  ggplot(aes(x = 1 - specificity, y = sensitivity, color = model)) +
+  geom_abline(lty = 2) +
+  geom_path()
+```
+
+###
+
+Across false-positive rates (`1 - specificity`) between `0.15` and `0.45`, the Stacked Ensemble curve tracks the outer envelope of `Logistic Regression` and `MARS Splines`, translating small local probability disagreements into higher overall rank discrimination (`AUC = 0.862`).
+
+### Exercise 12
+
+Improve that `bivariate_test` ROC curve plot for publication. Include each model's exact test AUC in its legend label (`"Stacked Ensemble (AUC = 0.862)"`, `"Logistic Regression (AUC = 0.861)"`, and `"MARS Splines (AUC = 0.857)"`), format both axes as percentages, use equal aspect ratio, add clear axis and legend titles, a declarative title, a subtitle stating the `0.862` test ROC AUC and `78.3%` accuracy from blending `2` of `16` candidate classifiers, and a source caption naming `modeldata::bivariate_test` (`710` held-out observations). Use a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-12
+#| echo: false
+learnr2::question(
+  "Improve that bivariate_test ROC curve plot for publication. Include each model's exact test AUC in its legend label (\"Stacked Ensemble (AUC = 0.862)\", \"Logistic Regression (AUC = 0.861)\", and \"MARS Splines (AUC = 0.857)\"), format both axes as percentages, use equal aspect ratio, add clear axis and legend titles, a declarative title, a subtitle stating the 0.862 test ROC AUC and 78.3% accuracy from blending 2 of 16 candidate classifiers, and a source caption naming modeldata::bivariate_test (710 held-out observations). Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stacking-heterogeneous-classifiers-12-answer
+#| echo: true
+#| fig-alt: "Polished ROC curves with equal aspect ratio and percentage axes on 710 held-out bivariate_test observations comparing Stacked Ensemble (AUC = 0.862), Logistic Regression (AUC = 0.861), and MARS Splines (AUC = 0.857). All three curves rise far above the dashed chance diagonal, with the two-member Stacked Ensemble maintaining top sensitivity across false-positive rates from 15% to 45%."
+biv_test_pred |>
+  select(
+    Class,
+    `Stacked Ensemble (AUC = 0.862)` = .pred_One,
+    `Logistic Regression (AUC = 0.861)` = .pred_One_glmnetpre0_mod3_post0,
+    `MARS Splines (AUC = 0.857)` = .pred_One_marspre0_mod4_post0
+  ) |>
+  pivot_longer(-Class, names_to = "model", values_to = "prob_one") |>
+  mutate(
+    model = factor(
+      model,
+      levels = c(
+        "Stacked Ensemble (AUC = 0.862)",
+        "Logistic Regression (AUC = 0.861)",
+        "MARS Splines (AUC = 0.857)"
+      )
+    )
+  ) |>
+  group_by(model) |>
+  roc_curve(truth = Class, prob_one) |>
+  ggplot(aes(x = 1 - specificity, y = sensitivity, color = model)) +
+  geom_abline(lty = 2, color = "gray60") +
+  geom_path(linewidth = 0.95) +
+  coord_equal() +
+  scale_x_continuous(labels = label_percent()) +
+  scale_y_continuous(labels = label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Held-Out ROC Curves: Stacked Classifier Ensemble vs. Retained Members",
+    subtitle = "Lasso logistic blending selects 2 of 16 candidates, reaching 0.862 ROC AUC and 78.3% accuracy",
+    x = "False Positive Rate (1 - Specificity)",
+    y = "True Positive Rate (Sensitivity)",
+    color = "Model",
+    caption = "Source: modeldata::bivariate_test (710 held-out two-class observations)"
+  )
+```
+
+###
+
+Whether predicting continuous concrete strength or binary class probabilities, nonnegative lasso stacking automatically discards redundant candidates and blends a small set of complementary workflows for incremental test-set gains.
+
+## Summary
+
+This tutorial covered [Chapter 20: Ensembles of Models](https://www.tmwr.org/ensembles.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to assemble out-of-sample resampling predictions into a data stack, blend candidate model configurations with a nonnegative lasso meta-learner, fit the retained ensemble members on the full training set, and evaluate regression and classification ensembles on held-out test data.
+
+For the theoretical foundation behind nonnegative linear model blending, read Leo Breiman's 1996 paper "[Stacked Regressions](https://doi.org/10.1007/BF00117832)" in *Machine Learning*. For additional workflows including racing objects from **[finetune](https://finetune.tidymodels.org/)** and multinomial classification stacks, explore the **stacks** article "[Getting Started with stacks](https://stacks.tidymodels.org/articles/basics.html)".
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/ensemble-models/blob/main/analysis.qmd`.
+
+###
+
+Your completed report pairs a five-family concrete compressive strength regression stack (`RMSE = 3.78` MPa) with a four-family binary classification stack (`ROC AUC = 0.862`).
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/ensemble-models/`.
+
+###
+
+Before deploying a stacked ensemble in production, always weigh its test-set error reduction against the added latency and maintenance cost of refitting and scoring multiple member workflows.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "ensemble-models")
+```

@@ -1,0 +1,1086 @@
+---
+title: "The Ames Housing Data"
+subtitle: "Exploratory analysis of sale prices, logarithmic outcome transformations, predictor distributions, and spatial neighborhood patterns in Ames, Iowa."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 4
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(scales)
+data(ames, package = "modeldata")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 4: The Ames Housing Data](https://www.tmwr.org/ames.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to inspect the cleaned Ames residential housing dataset, evaluate a base-10 logarithmic transformation for right-skewed sale prices, diagnose zero-inflated and collinear predictors, and uncover geographic neighborhood anomalies through exploratory data analysis.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `ames-housing-data`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"The Ames Housing Data"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named ames-housing-data. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"The Ames Housing Data\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Exploratory data analysis is an essential first step before fitting any model because data structure, skewness, and recording quirks directly shape preprocessing and validation choices.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, and loads the `ames` dataset from **[modeldata](https://modeldata.tidymodels.org/)** (which **tidymodels** also attaches automatically), with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, and scales, and loads the ames dataset from modeldata (which tidymodels also attaches automatically), with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(scales)
+data(ames, package = "modeldata")
+```
+
+###
+
+The `ames` dataset in **modeldata** is an analysis-ready version of Dean De Cock's raw Ames, Iowa property records, adding geocoded `Longitude` and `Latitude` coordinates, converting qualitative predictors to factors, and removing outcome-like quality descriptors.
+
+## Sale Price and Predictor Distributions
+
+Our modeling goal across *Tidy Modeling with R* is to predict the last sale price of a house (`Sale_Price`, in US dollars) from house characteristics, lot attributes, condition ratings, and location. This section inspects the cleaned schema of `ames`, evaluates raw versus base-10 log-transformed `Sale_Price`, and checks individual numeric predictors for zero-inflation and collinearity.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that summarizes `ames` in a one-row tibble reporting the number of properties `n_rows`, total columns `n_cols`, number of factor columns `n_factor`, number of integer columns `n_integer`, and number of double-precision numeric columns `n_double`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that summarizes ames in a one-row tibble reporting the number of properties n_rows, total columns n_cols, number of factor columns n_factor, number of integer columns n_integer, and number of double-precision numeric columns n_double. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-1-answer
+#| echo: true
+tibble(
+  n_rows = nrow(ames),
+  n_cols = ncol(ames),
+  n_factor = ncol(select(ames, where(is.factor))),
+  n_integer = ncol(select(ames, where(is.integer))),
+  n_double = ncol(select(ames, where(is.double)))
+)
+```
+
+###
+
+`ames` records `2,930` residential properties across `74` columns: `40` categorical factor columns, `22` integer columns, and `12` double-precision numeric columns, storing qualitative predictors as factors rather than plain character strings.
+
+### Exercise 2
+
+In the raw Ames housing records, an absent feature such as an alleyway was implicitly left missing (`NA`), whereas **modeldata** recodes structural absence into an explicit factor level. Replace the code in that chunk so that it counts `Alley` in `ames` sorted from largest to smallest count and computes each level's share `prop` of all homes. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-2
+#| echo: false
+learnr2::question(
+  "In the raw Ames housing records, an absent feature such as an alleyway was implicitly left missing (NA), whereas modeldata recodes structural absence into an explicit factor level. Replace the code in that chunk so that it counts Alley in ames sorted from largest to smallest count and computes each level's share prop of all homes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-2-answer
+#| echo: true
+ames |>
+  count(Alley, sort = TRUE) |>
+  mutate(prop = n / sum(n))
+```
+
+###
+
+Exactly `2,732` of the `2,930` properties (`93.2%`) are labeled `"No_Alley_Access"`, alongside `120` `"Gravel"` (`4.10%`) and `78` `"Paved"` (`2.66%`), preventing modeling functions from dropping `93%` of the dataset as missing data.
+
+### Exercise 3
+
+Focus on the outcome we want to predict: `Sale_Price` in US dollars. Replace the code in that chunk so that it summarizes `Sale_Price` across `ames` with sample size `n`, `min_price`, 25th percentile `q25`, `median_price`, `mean_price`, 75th percentile `q75`, `max_price`, and standard deviation `sd_price`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-3
+#| echo: false
+learnr2::question(
+  "Focus on the outcome we want to predict: Sale_Price in US dollars. Replace the code in that chunk so that it summarizes Sale_Price across ames with sample size n, min_price, 25th percentile q25, median_price, mean_price, 75th percentile q75, max_price, and standard deviation sd_price. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-3-answer
+#| echo: true
+ames |>
+  summarize(
+    n = n(),
+    min_price = min(Sale_Price),
+    q25 = quantile(Sale_Price, 0.25),
+    median_price = median(Sale_Price),
+    mean_price = mean(Sale_Price),
+    q75 = quantile(Sale_Price, 0.75),
+    max_price = max(Sale_Price),
+    sd_price = sd(Sale_Price)
+  )
+```
+
+###
+
+The median sale price is `\$160,000`, whereas the mean is pulled upward to `\$180,796` (`SD = \$79,887`) by an upper tail reaching `\$755,000`—nearly five times the median and almost sixty times the `\$12,789` minimum.
+
+### Exercise 4
+
+Visualize the raw `Sale_Price` distribution as in Figure 4.1 of the chapter. Replace the code in that chunk so that it plots a 50-bin histogram of `Sale_Price` in `ames` with white bin outlines. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-4
+#| echo: false
+learnr2::question(
+  "Visualize the raw Sale_Price distribution as in Figure 4.1 of the chapter. Replace the code in that chunk so that it plots a 50-bin histogram of Sale_Price in ames with white bin outlines. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-4-answer
+#| echo: true
+#| fig-alt: "Histogram of raw Sale_Price across 2,930 houses in Ames, Iowa using 50 bins with white borders. Counts peak sharply between $125,000 and $175,000 and trail off in a long right skew extending up to $755,000."
+ggplot(ames, aes(x = Sale_Price)) +
+  geom_histogram(bins = 50, col = "white")
+```
+
+###
+
+Because `Sale_Price` is strongly right-skewed, fitting an untransformed regression model lets large dollar errors on rare `\$500,000+` homes dominate the squared-error loss and risks predicting negative prices for very small or distressed properties.
+
+### Exercise 5
+
+Apply a base-10 logarithmic x-axis scale to the `Sale_Price` histogram as in Figure 4.2 of the chapter. Replace the code in that chunk so that it plots the 50-bin histogram of `Sale_Price` with white bin borders on a base-10 log x-axis. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-5
+#| echo: false
+learnr2::question(
+  "Apply a base-10 logarithmic x-axis scale to the Sale_Price histogram as in Figure 4.2 of the chapter. Replace the code in that chunk so that it plots the 50-bin histogram of Sale_Price with white bin borders on a base-10 log x-axis. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-5-answer
+#| echo: true
+#| fig-alt: "Histogram of Sale_Price for 2,930 Ames homes plotted on a base-10 logarithmic x-axis with 50 bins. The log-transformed distribution is roughly bell-shaped around $160,000, compressing the upper tail while revealing a small left tail near $13,000."
+ggplot(ames, aes(x = Sale_Price)) +
+  geom_histogram(bins = 50, col = "white") +
+  scale_x_log10()
+```
+
+###
+
+Although not perfectly symmetric, the base-10 log transformation substantially reduces skewness, guarantees strictly positive back-transformed dollar predictions, and stabilizes residual variance for downstream inference.
+
+### Exercise 6
+
+Quantify that symmetry improvement numerically. Replace the code in that chunk so that it computes the base-10 logarithm of `Sale_Price` and summarizes `min_log`, `q25_log`, `median_log`, `mean_log`, `q75_log`, `max_log`, and `sd_log`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-6
+#| echo: false
+learnr2::question(
+  "Quantify that symmetry improvement numerically. Replace the code in that chunk so that it computes the base-10 logarithm of Sale_Price and summarizes min_log, q25_log, median_log, mean_log, q75_log, max_log, and sd_log. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-6-answer
+#| echo: true
+ames |>
+  mutate(log_price = log10(Sale_Price)) |>
+  summarize(
+    min_log = min(log_price),
+    q25_log = quantile(log_price, 0.25),
+    median_log = median(log_price),
+    mean_log = mean(log_price),
+    q75_log = quantile(log_price, 0.75),
+    max_log = max(log_price),
+    sd_log = sd(log_price)
+  )
+```
+
+###
+
+On the $\log_{10}$ scale, the median (`5.20`) and mean (`5.22`) are nearly identical, with the interquartile range spanning `5.11` to `5.33` (`SD = 0.177`) and total values running from `4.11` (`\$12,789`) to `5.88` (`\$755,000`).
+
+### Exercise 7
+
+Chapter 4 warns that transforming the outcome makes performance metrics such as root mean squared error (`0.15` in $\log_{10}$ units) harder to interpret directly in dollars. Replace the code in that chunk so that for a tibble of log-scale errors `log10_error` equal to `-0.15`, `0`, and `0.15` around a `\$160,000` median house, it computes `price_ratio` ($10^{\text{error}}$), `predicted_usd`, and `dollar_error`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-7
+#| echo: false
+learnr2::question(
+  "Chapter 4 warns that transforming the outcome makes performance metrics such as root mean squared error (0.15 in log10 units) harder to interpret directly in dollars. Replace the code in that chunk so that for a tibble of log-scale errors log10_error equal to -0.15, 0, and 0.15 around a 160,000 dollar median house, it computes price_ratio, predicted_usd, and dollar_error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-7-answer
+#| echo: true
+tibble(
+  true_usd = 160000,
+  log10_error = c(-0.15, 0, 0.15)
+) |>
+  mutate(
+    price_ratio = 10^log10_error,
+    predicted_usd = true_usd * price_ratio,
+    dollar_error = predicted_usd - true_usd
+  )
+```
+
+###
+
+An error of `0.15` on the $\log_{10}$ scale is multiplicative rather than additive: `10^0.15 = 1.413` overpredicts a `\$160,000` home by `+\$66,006` (`41.3%`), whereas `10^-0.15 = 0.708` underpredicts it by `-\$46,729` (`-29.2%`).
+
+### Exercise 8
+
+Compare how raw-scale and $\log_{10}$-scale linear regressions behave when predicting sale price from above-grade living area `Gr_Liv_Area`. Replace the code in that chunk so that it fits a linear model of `Sale_Price` on `Gr_Liv_Area` and a linear model of base-10 log `Sale_Price` on base-10 log `Gr_Liv_Area`, returning a two-row tibble with each fit's `scale`, `rmse`, `max_abs_resid`, and `r_squared`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-8
+#| echo: false
+learnr2::question(
+  "Compare how raw-scale and log10-scale linear regressions behave when predicting sale price from above-grade living area Gr_Liv_Area. Replace the code in that chunk so that it fits a linear model of Sale_Price on Gr_Liv_Area and a linear model of base-10 log Sale_Price on base-10 log Gr_Liv_Area, returning a two-row tibble with each fit's scale, rmse, max_abs_resid, and r_squared. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-8-answer
+#| echo: true
+raw_fit <- lm(Sale_Price ~ Gr_Liv_Area, data = ames)
+log_fit <- lm(log10(Sale_Price) ~ log10(Gr_Liv_Area), data = ames)
+
+tibble(
+  scale = c("raw_usd", "log10_usd"),
+  rmse = c(sqrt(mean(residuals(raw_fit)^2)), sqrt(mean(residuals(log_fit)^2))),
+  max_abs_resid = c(max(abs(residuals(raw_fit))), max(abs(residuals(log_fit)))),
+  r_squared = c(summary(raw_fit)$r.squared, summary(log_fit)$r.squared)
+)
+```
+
+###
+
+On the raw dollar scale, RMSE is `\$56,505` and the single worst outlier residual reaches `\$483,467` (over triple the median home price), whereas logging both variables raises $R^2$ from `0.500` to `0.523` with a log-scale RMSE of `0.122`.
+
+### Exercise 9
+
+Investigate the first exploratory predictor question at the end of Chapter 4: whether individual numeric predictors have pathological or heavily zero-inflated distributions. Replace the code in that chunk so that across every numeric column in `ames`, it pivots values long and computes `prop_zero`, `median`, `mean`, and `max` by variable, returning the 10 columns with the highest `prop_zero`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-9
+#| echo: false
+learnr2::question(
+  "Investigate the first exploratory predictor question at the end of Chapter 4: whether individual numeric predictors have pathological or heavily zero-inflated distributions. Replace the code in that chunk so that across every numeric column in ames, it pivots values long and computes prop_zero, median, mean, and max by variable, returning the 10 columns with the highest prop_zero. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-9-answer
+#| echo: true
+ames |>
+  select(where(is.numeric)) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "value") |>
+  summarize(
+    prop_zero = mean(value == 0),
+    median = median(value),
+    mean = mean(value),
+    max = max(value),
+    .by = variable
+  ) |>
+  arrange(desc(prop_zero)) |>
+  slice_head(n = 10)
+```
+
+###
+
+Seven numeric predictors are over `84%` zeros—led by `Pool_Area` (`99.6%` zeros, max `800` sq ft), `Three_season_porch` (`98.7%` zeros), and `Misc_Val` (`96.5%` zeros, max `\$17,000`)—flagging near-zero-variance candidates for feature engineering in Chapter 8.
+
+### Exercise 10
+
+Examine the chapter's other two exploratory questions: whether house-size predictors are redundant with one another and how strongly they associate with log-transformed `Sale_Price`. Replace the code in that chunk so that it converts `Sale_Price` to base-10 log units and computes the correlation matrix rounded to 3 decimal places across `Sale_Price`, `Gr_Liv_Area`, `Total_Bsmt_SF`, `First_Flr_SF`, `Garage_Area`, `TotRms_AbvGrd`, and `Lot_Area`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-10
+#| echo: false
+learnr2::question(
+  "Examine the chapter's other two exploratory questions: whether house-size predictors are redundant with one another and how strongly they associate with log-transformed Sale_Price. Replace the code in that chunk so that it converts Sale_Price to base-10 log units and computes the correlation matrix rounded to 3 decimal places across Sale_Price, Gr_Liv_Area, Total_Bsmt_SF, First_Flr_SF, Garage_Area, TotRms_AbvGrd, and Lot_Area. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-10-answer
+#| echo: true
+ames |>
+  mutate(Sale_Price = log10(Sale_Price)) |>
+  select(
+    Sale_Price, Gr_Liv_Area, Total_Bsmt_SF,
+    First_Flr_SF, Garage_Area, TotRms_AbvGrd, Lot_Area
+  ) |>
+  cor() |>
+  round(3)
+```
+
+###
+
+Pairs of size predictors show strong collinearity—`Gr_Liv_Area` with `TotRms_AbvGrd` ($r = 0.808$) and `Total_Bsmt_SF` with `First_Flr_SF` ($r = 0.800$)—while `Gr_Liv_Area` ($r = 0.696$) and `Garage_Area` ($r = 0.651$) track log `Sale_Price` far more closely than `Lot_Area` ($r = 0.255$).
+
+### Exercise 11
+
+Build a publication-quality two-panel figure comparing `Sale_Price` before and after the base-10 log transformation. Replace the code in that chunk so that it reshapes raw US dollar price and base-10 log price into two facets with free axes, draws 50-bin histograms with white borders, overlays dashed vertical lines for each panel's median and solid vertical lines for each panel's mean, applies a minimal theme, and adds an informative title, subtitle noting the `\$160,000` median and `\$755,000` maximum, and source caption citing `modeldata::ames` (`2,930` properties). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-11
+#| echo: false
+learnr2::question(
+  "Build a publication-quality two-panel figure comparing Sale_Price before and after the base-10 log transformation. Replace the code in that chunk so that it reshapes raw US dollar price and base-10 log price into two facets with free axes, draws 50-bin histograms with white borders, overlays dashed vertical lines for each panel's median and solid vertical lines for each panel's mean, applies a minimal theme, and adds an informative title, subtitle noting the 160,000 dollar median and 755,000 dollar maximum, and source caption citing modeldata::ames (2,930 properties). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sale-price-and-predictor-distributions-11-answer
+#| echo: true
+#| fig-alt: "Two-panel faceted histogram comparing raw Sale_Price in US dollars on the left and log10 Sale_Price on the right across 2,930 Ames homes, with dashed median and solid mean vertical lines. On the raw scale the mean ($180,796) sits noticeably right of the median ($160,000) due to the $755,000 upper tail, whereas on the log10 scale the median (5.20) and mean (5.22) nearly coincide."
+price_long <- ames |>
+  transmute(
+    `Raw Sale Price (USD)` = Sale_Price,
+    `Log10 Sale Price` = log10(Sale_Price)
+  ) |>
+  pivot_longer(everything(), names_to = "scale", values_to = "value") |>
+  mutate(scale = factor(scale, levels = c("Raw Sale Price (USD)", "Log10 Sale Price")))
+
+price_stats <- price_long |>
+  summarize(
+    med = median(value),
+    avg = mean(value),
+    .by = scale
+  )
+
+ggplot(price_long, aes(x = value)) +
+  geom_histogram(bins = 50, fill = "#2c7fb8", color = "white") +
+  geom_vline(data = price_stats, aes(xintercept = med), linetype = "dashed", linewidth = 0.7) +
+  geom_vline(data = price_stats, aes(xintercept = avg), linetype = "solid", linewidth = 0.7, color = "#d95f02") +
+  facet_wrap(~scale, scales = "free") +
+  scale_x_continuous(labels = label_comma()) +
+  theme_minimal() +
+  labs(
+    title = "Ames Home Sale Prices Before and After Base-10 Log Transformation",
+    subtitle = "Logging pulls the $755,000 right tail in so the mean (solid orange) aligns with the $160,000 median (dashed)",
+    x = "Sale Price Value",
+    y = "Number of Properties",
+    caption = "Source: De Cock (2011) Ames Housing Dataset via modeldata::ames (2,930 residential sales)"
+  )
+```
+
+###
+
+Aligning the mean and median on the $\log_{10}$ scale explains why *Tidy Modeling with R* pre-logs `Sale_Price` for every regression model from Chapter 4 onward despite the multiplicative units of log-scale RMSE.
+
+### Exercise 12
+
+Commit and push your `analysis.qmd` changes with a clear message such as:
+
+```default
+Explore Ames sale price transformation and predictor distributions
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: sale-price-and-predictor-distributions-12
+#| echo: false
+learnr2::question(
+  "Commit and push your analysis.qmd changes with a clear message such as: Explore Ames sale price transformation and predictor distributions. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a4c91e2 Explore Ames sale price transformation and predictor distributions
+7b10d3f Initial setup with analysis.qmd and .gitignore
+```
+
+###
+
+Committing after completing outcome and predictor diagnostics preserves a clean checkpoint before moving on to geographic exploration.
+
+## Spatial Patterns and Neighborhood Quirks
+
+Spatial information enters `ames` in two ways: a qualitative `Neighborhood` factor with 28 levels and quantitative `Longitude` and `Latitude` coordinates. Inspecting both together reveals why neighborhood labels and raw coordinates do not always agree—from the empty university center of Ames to isolated, nested, overlapping, and split neighborhoods.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that counts properties per `Neighborhood` sorted from largest to smallest, adds the total number of distinct neighborhoods, and keeps the 5 largest and 5 smallest neighborhoods to inspect sample-size imbalance. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that counts properties per Neighborhood sorted from largest to smallest, adds the total number of distinct neighborhoods, and keeps the 5 largest and 5 smallest neighborhoods to inspect sample-size imbalance. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-1-answer
+#| echo: true
+nb_counts <- ames |>
+  count(Neighborhood, sort = TRUE) |>
+  mutate(rank = row_number(), total_neighborhoods = n())
+
+bind_rows(
+  slice_head(nb_counts, n = 5),
+  slice_tail(nb_counts, n = 5)
+)
+```
+
+###
+
+Across `28` neighborhoods, counts span more than two orders of magnitude from `North_Ames` (`443` sales), `College_Creek` (`267`), and `Old_Town` (`239`) down to `Landmark` (`1`), `Green_Hills` (`2`), `Greens` (`8`), and `Blueste` (`10`), foreshadowing why resampling folds can easily miss rare factor levels.
+
+### Exercise 2
+
+Plot the citywide geographic layout of all `2,930` properties as in Figure 4.3 of the chapter. Replace the code in that chunk so that it draws a scatter plot of `Latitude` on the y-axis against `Longitude` on the x-axis colored by `Neighborhood`, hiding the 28-level legend so the spatial footprint fills the frame. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-2
+#| echo: false
+learnr2::question(
+  "Plot the citywide geographic layout of all 2,930 properties as in Figure 4.3 of the chapter. Replace the code in that chunk so that it draws a scatter plot of Latitude on the y-axis against Longitude on the x-axis colored by Neighborhood, hiding the 28-level legend so the spatial footprint fills the frame. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-2-answer
+#| echo: true
+#| fig-alt: "Scatter plot of Latitude versus Longitude for all 2,930 residential sales in Ames colored by Neighborhood without a legend. Dense residential clusters surround a prominent empty void in central Ames around Longitude -93.645 and Latitude 42.028, with isolated clusters in the south and along the eastern corridor."
+ggplot(ames, aes(x = Longitude, y = Latitude, color = Neighborhood)) +
+  geom_point(alpha = 0.7, size = 1.2, show.legend = FALSE)
+```
+
+###
+
+Two patterns stand out immediately on the citywide map: a large void of zero residential sales right in the center of Ames, and distinct southern and eastern pockets separated from adjacent residential neighborhoods.
+
+### Exercise 3
+
+Verify that the central void corresponds to the Iowa State University campus, where there are no private residential houses. Replace the code in that chunk so that it summarizes the citywide `Longitude` and `Latitude` bounds alongside the count of `ames` sales inside the central campus rectangle (`Longitude` between `-93.652` and `-93.634` and `Latitude` between `42.023` and `42.034`) versus the broader central zone extending `0.01` degrees outward (`-93.662` to `-93.624` and `42.013` to `42.044`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-3
+#| echo: false
+learnr2::question(
+  "Verify that the central void corresponds to the Iowa State University campus, where there are no private residential houses. Replace the code in that chunk so that it summarizes the citywide Longitude and Latitude bounds alongside the count of ames sales inside the central campus rectangle (Longitude between -93.652 and -93.634 and Latitude between 42.023 and 42.034) versus the broader central zone extending 0.01 degrees outward (-93.662 to -93.624 and 42.013 to 42.044). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-3-answer
+#| echo: true
+ames |>
+  summarize(
+    lon_min = min(Longitude),
+    lon_max = max(Longitude),
+    lat_min = min(Latitude),
+    lat_max = max(Latitude),
+    in_campus_box = sum(
+      Longitude > -93.652 & Longitude < -93.634 &
+        Latitude > 42.023 & Latitude < 42.034
+    ),
+    in_surrounding_zone = sum(
+      Longitude > -93.662 & Longitude < -93.624 &
+        Latitude > 42.013 & Latitude < 42.044
+    )
+  )
+```
+
+###
+
+Exactly `0` homes fall inside the Iowa State University campus box while `430` sales ring its immediate `0.01`-degree perimeter, creating a sharp non-convex hole in `(Longitude, Latitude)` space that linear coordinate terms cannot capture alone.
+
+### Exercise 4
+
+Compare the seven neighborhoods singled out in Figures 4.4 through 4.8 of the chapter: `Timberland`, `Meadow_Village`, `Mitchell`, `Northridge`, `Somerset`, `Crawford`, and `Iowa_DOT_and_Rail_Road`. Replace the code in that chunk so that it filters `ames` to those seven neighborhoods and summarizes count `n`, longitudinal width `lon_span`, latitudinal height `lat_span`, and `median_price`, sorted from widest `lon_span` to narrowest. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-4
+#| echo: false
+learnr2::question(
+  "Compare the seven neighborhoods singled out in Figures 4.4 through 4.8 of the chapter: Timberland, Meadow_Village, Mitchell, Northridge, Somerset, Crawford, and Iowa_DOT_and_Rail_Road. Replace the code in that chunk so that it filters ames to those seven neighborhoods and summarizes count n, longitudinal width lon_span, latitudinal height lat_span, and median_price, sorted from widest lon_span to narrowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-4-answer
+#| echo: true
+ames |>
+  filter(Neighborhood %in% c(
+    "Timberland", "Meadow_Village", "Mitchell",
+    "Northridge", "Somerset", "Crawford", "Iowa_DOT_and_Rail_Road"
+  )) |>
+  summarize(
+    n = n(),
+    lon_span = max(Longitude) - min(Longitude),
+    lat_span = max(Latitude) - min(Latitude),
+    median_price = median(Sale_Price),
+    .by = Neighborhood
+  ) |>
+  arrange(desc(lon_span))
+```
+
+###
+
+`Iowa_DOT_and_Rail_Road` stretches `0.0521` degrees of longitude (`93` homes, median `\$106,500`) and `Crawford` spans `0.0313` degrees (`103` homes, median `\$200,624`), whereas compact `Meadow_Village` covers just `0.00385` by `0.00239` degrees (`37` homes, median `\$88,250`).
+
+### Exercise 5
+
+Inspect how `Meadow_Village` sits like an island of properties enclosed inside `Mitchell` in southwest Ames, matching Figure 4.5 of the chapter (while `Timberland` in Figure 4.4 sits isolated to their northwest). Replace the code in that chunk so that it filters `ames` to `Meadow_Village`, `Mitchell`, and `Timberland` and plots `Latitude` against `Longitude` colored and shaped by `Neighborhood`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-5
+#| echo: false
+learnr2::question(
+  "Inspect how Meadow_Village sits like an island of properties enclosed inside Mitchell in southwest Ames, matching Figure 4.5 of the chapter (while Timberland in Figure 4.4 sits isolated to their northwest). Replace the code in that chunk so that it filters ames to Meadow_Village, Mitchell, and Timberland and plots Latitude against Longitude colored and shaped by Neighborhood. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-5-answer
+#| echo: true
+#| fig-alt: "Scatter plot of Latitude versus Longitude for homes in Meadow_Village, Mitchell, and Timberland in southern Ames. Timberland forms an isolated cluster to the west near Longitude -93.65, while all 37 Meadow_Village properties sit tightly enclosed inside the larger ring of 114 Mitchell properties near Longitude -93.605."
+ames |>
+  filter(Neighborhood %in% c("Meadow_Village", "Mitchell", "Timberland")) |>
+  ggplot(aes(x = Longitude, y = Latitude, color = Neighborhood, shape = Neighborhood)) +
+  geom_point(size = 2, alpha = 0.85)
+```
+
+###
+
+Even though `Meadow_Village` (`\$88,250` median) is physically surrounded by `Mitchell` (`\$153,500` median), their prices differ sharply because `Meadow_Village` consists largely of smaller townhomes inside the broader `Mitchell` footprint.
+
+### Exercise 6
+
+Check the chapter's warning in Figure 4.6 that neighborhood labels are not completely consistent along borders by plotting `Northridge` and `Somerset` in northern Ames. Replace the code in that chunk so that it filters `ames` to `Northridge` and `Somerset` and plots `Latitude` against `Longitude` colored and shaped by `Neighborhood`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-6
+#| echo: false
+learnr2::question(
+  "Check the chapter's warning in Figure 4.6 that neighborhood labels are not completely consistent along borders by plotting Northridge and Somerset in northern Ames. Replace the code in that chunk so that it filters ames to Northridge and Somerset and plots Latitude against Longitude colored and shaped by Neighborhood. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-6-answer
+#| echo: true
+#| fig-alt: "Scatter plot of Latitude versus Longitude for 71 Northridge and 182 Somerset homes in northern Ames. Somerset lies immediately east of Northridge, but several properties labeled Northridge sit embedded inside Somerset's western blocks and vice versa."
+ames |>
+  filter(Neighborhood %in% c("Northridge", "Somerset")) |>
+  ggplot(aes(x = Longitude, y = Latitude, color = Neighborhood, shape = Neighborhood)) +
+  geom_point(size = 2, alpha = 0.85)
+```
+
+###
+
+Along the shared border near `Longitude = -93.65`, several properties labeled `Northridge` (`\$302,000` median) are surrounded by homes labeled `Somerset` (`\$225,500` median), showing that municipal or assessor labels contain boundary noise.
+
+### Exercise 7
+
+Quantify the disconnected clusters inside `Crawford` shown in Figure 4.7 of the chapter, where isolated homes to the east sit far from the main `Crawford` neighborhood. Replace the code in that chunk so that it filters `ames` to `Crawford`, defines `cluster` as `"east_cluster"` when `Longitude > -93.63` and `"west_cluster"` otherwise, and summarizes `n`, minimum and maximum `Longitude` formatted to 4 decimal places, and `median_price` by `cluster`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-7
+#| echo: false
+learnr2::question(
+  "Quantify the disconnected clusters inside Crawford shown in Figure 4.7 of the chapter, where isolated homes to the east sit far from the main Crawford neighborhood. Replace the code in that chunk so that it filters ames to Crawford, defines cluster as \"east_cluster\" when Longitude > -93.63 and \"west_cluster\" otherwise, and summarizes n, minimum and maximum Longitude formatted to 4 decimal places, and median_price by cluster. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-7-answer
+#| echo: true
+ames |>
+  filter(Neighborhood == "Crawford") |>
+  mutate(cluster = if_else(Longitude > -93.63, "east_cluster", "west_cluster")) |>
+  summarize(
+    n = n(),
+    lon_range = paste(sprintf("%.4f", min(Longitude)), "to", sprintf("%.4f", max(Longitude))),
+    median_price = median(Sale_Price),
+    .by = cluster
+  )
+```
+
+###
+
+`Crawford` splits into `93` main western homes (`median_price = \$195,000`) and `10` geographically isolated eastern homes (`median_price = \$284,732`), demonstrating that a single `Neighborhood` factor level can pool distinct sub-markets.
+
+### Exercise 8
+
+Inspect the longitudinal outliers in `"Iowa_DOT_and_Rail_Road"` highlighted in Figure 4.8 of the chapter. Replace the code in that chunk so that it filters `ames` to `Iowa_DOT_and_Rail_Road`, sorts from farthest east (`Longitude` descending) to west, formats `Longitude` and `Latitude` to 4 decimal places, and returns the 6 easternmost properties with `Gr_Liv_Area` and `Sale_Price`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-8
+#| echo: false
+learnr2::question(
+  "Inspect the longitudinal outliers in \"Iowa_DOT_and_Rail_Road\" highlighted in Figure 4.8 of the chapter. Replace the code in that chunk so that it filters ames to Iowa_DOT_and_Rail_Road, sorts from farthest east (Longitude descending) to west, formats Longitude and Latitude to 4 decimal places, and returns the 6 easternmost properties with Gr_Liv_Area and Sale_Price. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-8-answer
+#| echo: true
+ames |>
+  filter(Neighborhood == "Iowa_DOT_and_Rail_Road") |>
+  arrange(desc(Longitude)) |>
+  transmute(
+    lon = sprintf("%.4f", Longitude),
+    lat = sprintf("%.4f", Latitude),
+    Gr_Liv_Area,
+    Sale_Price
+  ) |>
+  slice_head(n = 6)
+```
+
+###
+
+The two easternmost properties (`\$103,000` with `1,836` sq ft and `\$57,625` with `810` sq ft) sit isolated far east of the main railroad corridor cluster, creating strong leverage on raw `Longitude` splines or distance-based models.
+
+### Exercise 9
+
+Evaluate how strongly neighborhood location relates to log-transformed `Sale_Price`. Replace the code in that chunk so that it transforms `Sale_Price` with the base-10 logarithm, summarizes `n`, `mean_log_price`, `sd_log_price`, and `median_liv_area` (`Gr_Liv_Area`) per `Neighborhood` for neighborhoods with at least `30` sales, sorts from highest to lowest `mean_log_price`, and displays the top 4 and bottom 4 neighborhoods. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-9
+#| echo: false
+learnr2::question(
+  "Evaluate how strongly neighborhood location relates to log-transformed Sale_Price. Replace the code in that chunk so that it transforms Sale_Price with the base-10 logarithm, summarizes n, mean_log_price, sd_log_price, and median_liv_area (Gr_Liv_Area) per Neighborhood for neighborhoods with at least 30 sales, sorts from highest to lowest mean_log_price, and displays the top 4 and bottom 4 neighborhoods. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-9-answer
+#| echo: true
+nb_price <- ames |>
+  mutate(Sale_Price = log10(Sale_Price)) |>
+  summarize(
+    n = n(),
+    mean_log_price = mean(Sale_Price),
+    sd_log_price = sd(Sale_Price),
+    median_liv_area = median(Gr_Liv_Area),
+    .by = Neighborhood
+  ) |>
+  filter(n >= 30) |>
+  arrange(desc(mean_log_price))
+
+bind_rows(
+  slice_head(nb_price, n = 4),
+  slice_tail(nb_price, n = 4)
+)
+```
+
+###
+
+Among neighborhoods with at least `30` sales, `Northridge` (`mean_log_price = 5.50`, median `2,418` sq ft) and `Northridge_Heights` (`5.49`) sit more than `0.52` $\log_{10}$ units—over a threefold price factor—above `Meadow_Village` (`4.97`, median `1,092` sq ft) and `Iowa_DOT_and_Rail_Road` (`4.98`).
+
+### Exercise 10
+
+Reproduce the exact canonical Ames preparation pipeline from Section 4.2 (`Chapter Summary`) that begins every subsequent chapter of *Tidy Modeling with R*. Replace the code in that chunk so that it reloads `ames` fresh from **modeldata**, overwrites `Sale_Price` in place with its base-10 logarithm, and summarizes row count `n_rows`, column count `n_cols`, `mean_sale_price`, and `sd_sale_price`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-10
+#| echo: false
+learnr2::question(
+  "Reproduce the exact canonical Ames preparation pipeline from Section 4.2 (Chapter Summary) that begins every subsequent chapter of Tidy Modeling with R. Replace the code in that chunk so that it reloads ames fresh from modeldata, overwrites Sale_Price in place with its base-10 logarithm, and summarizes row count n_rows, column count n_cols, mean_sale_price, and sd_sale_price. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-10-answer
+#| echo: true
+data(ames, package = "modeldata")
+ames <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+ames |>
+  summarize(
+    n_rows = n(),
+    n_cols = ncol(ames),
+    mean_sale_price = mean(Sale_Price),
+    sd_sale_price = sd(Sale_Price)
+  )
+```
+
+###
+
+Overwriting `Sale_Price` with its base-10 logarithm (`mean = 5.22`, `SD = 0.177` across `2,930` rows and `74` columns) ensures that data splitting in Chapter 5 and every downstream workflow evaluate predictions on a consistent target scale.
+
+### Exercise 11
+
+Create a polished spatial map of Ames home values using the pre-logged `ames` dataset. Replace the code in that chunk so that it maps `Longitude` and `Latitude` colored by `Sale_Price` (now in $\log_{10}$ USD) with a viridis color scale, outlines the empty Iowa State University campus rectangle (`Longitude` `-93.652` to `-93.634`, `Latitude` `42.023` to `42.034`) with a dashed border, sets a `1.33` coordinate aspect ratio appropriate for `42` degrees north latitude, applies a minimal theme, and adds clear titles, subtitle, legend label, and source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-11
+#| echo: false
+learnr2::question(
+  "Create a polished spatial map of Ames home values using the pre-logged ames dataset. Replace the code in that chunk so that it maps Longitude and Latitude colored by Sale_Price (now in log10 USD) with a viridis color scale, outlines the empty Iowa State University campus rectangle (Longitude -93.652 to -93.634, Latitude 42.023 to 42.034) with a dashed border, sets a 1.33 coordinate aspect ratio appropriate for 42 degrees north latitude, applies a minimal theme, and adds clear titles, subtitle, legend label, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-11-answer
+#| echo: true
+#| fig-alt: "Spatial scatter map of 2,930 Ames residential sales by Longitude and Latitude colored by log10 Sale_Price on a viridis scale, with a dashed rectangle marking the empty Iowa State University campus in central Ames. Higher-priced homes above 5.45 ($280,000+) cluster in northern Northridge and Somerset and southern Timberland, while lower-priced homes near 5.0 ($100,000) concentrate in Old_Town, east-side DOT railroad corridors, and southwest Meadow_Village."
+data(ames, package = "modeldata")
+ames <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+ggplot(ames, aes(x = Longitude, y = Latitude, color = Sale_Price)) +
+  geom_point(alpha = 0.75, size = 1.2) +
+  annotate(
+    "rect",
+    xmin = -93.652, xmax = -93.634,
+    ymin = 42.023, ymax = 42.034,
+    fill = NA, color = "grey20", linetype = "dashed", linewidth = 0.6
+  ) +
+  scale_color_viridis_c(option = "plasma") +
+  coord_fixed(ratio = 1.33) +
+  theme_minimal() +
+  labs(
+    title = "Spatial Distribution of Log10 Home Sale Prices Across Ames, Iowa",
+    subtitle = "Dashed box marks the Iowa State University campus void, with top prices clustering north and south",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Log10 Price",
+    caption = "Source: modeldata::ames (2,930 properties, Sale_Price pre-logged in base 10)"
+  )
+```
+
+###
+
+Combining quantitative coordinates with qualitative `Neighborhood` indicators lets downstream models capture both smooth geographic price gradients and sharp boundary jumps such as `Meadow_Village` inside `Mitchell`.
+
+### Exercise 12
+
+Commit and push your `analysis.qmd` changes with a clear message such as:
+
+```default
+Map Ames spatial patterns and neighborhood anomalies
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: spatial-patterns-and-neighborhood-quirks-12
+#| echo: false
+learnr2::question(
+  "Commit and push your analysis.qmd changes with a clear message such as: Map Ames spatial patterns and neighborhood anomalies. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+c81f20b Map Ames spatial patterns and neighborhood anomalies
+a4c91e2 Explore Ames sale price transformation and predictor distributions
+7b10d3f Initial setup with analysis.qmd and .gitignore
+```
+
+###
+
+Documenting spatial anomalies and target transformations during exploratory analysis prevents subtle data leakage and specification surprises once formal model building begins.
+
+## Summary
+
+This tutorial covered [Chapter 4: The Ames Housing Data](https://www.tmwr.org/ames.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how **modeldata** prepares the `2,930`-property `ames` dataset for modeling, why transforming `Sale_Price` with a base-10 logarithm stabilizes variance and tames extreme upper-tail residuals at the cost of multiplicative RMSE units, how to spot zero-inflated and collinear size predictors, and how spatial inspection uncovers the central Iowa State University void alongside isolated, nested, and split neighborhoods.
+
+For the origin and variable dictionary of the Ames property records, read Dean De Cock's 2011 article "[Ames, Iowa: Alternative to the Boston Housing Data as an End of Semester Regression Project](https://jse.amstat.org/v19n3/decock.pdf)" in the *Journal of Statistics Education*, and inspect the exact transformation script in [`AmesHousing/R/make_ames.R`](https://github.com/topepo/AmesHousing/blob/master/R/make_ames.R) alongside the **[modeldata](https://modeldata.tidymodels.org/reference/ames.html)** reference page.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/ames-housing-data/blob/main/analysis.qmd`.
+
+###
+
+Keeping `Sale_Price = log10(Sale_Price)` at the top of your modeling script guarantees that every model you compare in subsequent chapters predicts the exact same outcome units.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/ames-housing-data/`.
+
+###
+
+Publishing exploratory findings before fitting complex models creates a shareable record of the domain structure, skewed distributions, and spatial quirks behind your feature-engineering choices.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "ames-housing-data")
+```

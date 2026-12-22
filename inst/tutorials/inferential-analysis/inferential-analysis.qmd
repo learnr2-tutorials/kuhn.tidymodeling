@@ -1,0 +1,1153 @@
+---
+title: "Inferential Analysis"
+subtitle: "Two-sample count tests, permutation and bootstrap inference with infer, log-linear Poisson models, likelihood ratio tests, and bootstrap confidence intervals."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 21
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(poissonreg)
+library(infer)
+library(scales)
+tidymodels_prefer()
+data("attrition", package = "modeldata")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 21: Inferential Analysis](https://www.tmwr.org/inferential.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to compare count rates across groups with parametric tests and nonparametric resampling in **[infer](https://infer.tidymodels.org/)**, fit and prune log-linear Poisson models with **[poissonreg](https://poissonreg.tidymodels.org/)** and likelihood ratio tests, and check distributional assumptions using bootstrap confidence intervals and resampled Akaike information criteria (AIC).
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `inferential-analysis`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Inferential Analysis"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named inferential-analysis. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Inferential Analysis\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Predictive models are judged primarily by holdout accuracy, whereas inferential models are built to make judgments about parameters and pre-specified hypotheses. Validating an inferential analysis requires checking the probabilistic and structural assumptions made prior to fitting the model.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **poissonreg**, **infer**, and **[scales](https://scales.r-lib.org/)**, resolves function-name conflicts in favor of **tidymodels**, and loads the `attrition` dataset from **[modeldata](https://modeldata.tidymodels.org/)**, using `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, poissonreg, infer, and scales, resolves function-name conflicts in favor of tidymodels, and loads the attrition dataset from modeldata, using #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(poissonreg)
+library(infer)
+library(scales)
+tidymodels_prefer()
+data("attrition", package = "modeldata")
+```
+
+###
+
+The `attrition` dataset in **modeldata** records career histories and workplace attributes for `1,470` employees, including the integer count `NumCompaniesWorked` (`0` to `9` prior employers). Defining the target population to which an inferential analysis applies is just as important as choosing the statistical model.
+
+## Two-sample count comparisons
+
+Count outcomes take non-negative integer values (`0, 1, 2, ...`) and are commonly modeled with a Poisson distribution, where a single rate parameter $\lambda$ equals both the mean and the variance. In this section, you will inspect `NumCompaniesWorked` in `attrition`, test whether departing and staying employees differ in prior employers using `poisson.test()` and **[broom](https://broom.tidymodels.org/)**, and compare that parametric test against bootstrap intervals and permutation tests in **infer**.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that summarizes `NumCompaniesWorked` across all employees in `attrition`, computing the sample size `n`, the count of zeros `zeros`, the proportion of zeros `zero_prop`, the sample mean `mean_companies`, and the sample variance `var_companies`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that summarizes NumCompaniesWorked across all employees in attrition, computing the sample size n, the count of zeros zeros, the proportion of zeros zero_prop, the sample mean mean_companies, and the sample variance var_companies. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-1-answer
+#| echo: true
+attrition |>
+  summarize(
+    n = n(),
+    zeros = sum(NumCompaniesWorked == 0),
+    zero_prop = mean(NumCompaniesWorked == 0),
+    mean_companies = mean(NumCompaniesWorked),
+    var_companies = var(NumCompaniesWorked)
+  )
+```
+
+###
+
+Across `1,470` employees, `197` (`13.4%`) have worked at zero prior companies, and the sample variance (`6.24`) is more than double the sample mean (`2.69`). Because a strict Poisson distribution requires the variance to equal $\lambda$, this extra spread—called *overdispersion*—warns us to check purely parametric Poisson standard errors carefully.
+
+### Exercise 2
+
+Replace the code in that chunk with a histogram of `NumCompaniesWorked` in `attrition` using bin width `1` and white bar borders, labeling the x-axis `"Number of prior companies worked"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: two-sample-count-comparisons-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk with a histogram of NumCompaniesWorked in attrition using bin width 1 and white bar borders, labeling the x-axis \"Number of prior companies worked\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-2-answer
+#| echo: true
+#| fig-alt: "Histogram of the number of prior companies worked across 1,470 employees in the attrition dataset, spanning integers from 0 to 9. The distribution peaks sharply at 1 prior company (over 500 employees) with 197 zeros and a long right tail reaching 9 companies."
+ggplot(attrition, aes(x = NumCompaniesWorked)) +
+  geom_histogram(binwidth = 1, color = "white") +
+  labs(x = "Number of prior companies worked")
+```
+
+###
+
+The count distribution peaks sharply at `1` prior company and stretches out in a right-skewed tail up to `9` prior employers. Skewed integer counts bounded at zero violate the Gaussian constant-variance assumption of ordinary least squares.
+
+### Exercise 3
+
+Suppose we want to test whether employees who left the company (`Attrition` equal to `"Yes"`) worked at a different average number of prior companies than employees who stayed (`"No"`):
+
+$$
+\begin{aligned}
+H_0&: \lambda_{\text{Yes}} = \lambda_{\text{No}} \\
+H_a&: \lambda_{\text{Yes}} \ne \lambda_{\text{No}}
+\end{aligned}
+$$
+
+Replace the code in that chunk so that it groups `attrition` by `Attrition` and summarizes the total count of prior companies `counts`, the group sample size `n`, the group mean `mean_companies`, and the group variance `var_companies`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-3
+#| echo: false
+learnr2::question(
+  "Suppose we want to test whether employees who left the company (Attrition equal to \"Yes\") worked at a different average number of prior companies than employees who stayed (\"No\"). Replace the code in that chunk so that it groups attrition by Attrition and summarizes the total count of prior companies counts, the group sample size n, the group mean mean_companies, and the group variance var_companies. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-3-answer
+#| echo: true
+attrition |>
+  group_by(Attrition) |>
+  summarize(
+    counts = sum(NumCompaniesWorked),
+    n = n(),
+    mean_companies = mean(NumCompaniesWorked),
+    var_companies = var(NumCompaniesWorked)
+  )
+```
+
+###
+
+Employees who stayed accumulated `3,262` prior company counts across `1,233` people (mean `2.65`, variance `6.05`), while employees who left accumulated `697` counts across `237` people (mean `2.94`, variance `7.17`). Comparing raw totals (`3,262` versus `697`) without accounting for group sizes (`1,233` versus `237`) would be misleading because staying employees outnumber departing employees more than five to one.
+
+### Exercise 4
+
+Replace the code in that chunk so that it runs a two-sample exact Poisson rate test comparing the `697` prior companies across `237` departing employees against the `3,262` prior companies across `1,233` staying employees, and tidies the resulting hypothesis-test object into a single-row tibble with **broom**. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs a two-sample exact Poisson rate test comparing the 697 prior companies across 237 departing employees against the 3,262 prior companies across 1,233 staying employees, and tidies the resulting hypothesis-test object into a single-row tibble with broom. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-4-answer
+#| echo: true
+poisson.test(c(697, 3262), T = c(237, 1233)) |>
+  tidy()
+```
+
+###
+
+Base R's `poisson.test()` returns an unstructured `htest` list, whereas `tidy()` in **broom** converts it into a predictable tibble with rate ratio `estimate = 1.11`, a 95% confidence interval of `(1.02, 1.21)`, and `p.value = 0.0122`. Between **broom** and **[broom.mixed](https://cran.r-project.org/package=broom.mixed)**, `tidy()` methods standardize outputs from more than 150 model classes.
+
+### Exercise 5
+
+To evaluate the same two-group difference with fewer distributional assumptions, we can use resampling in **infer**. Recall that the maximum likelihood estimator for a Poisson mean is the sample mean. Replace the code in that chunk so that **infer** specifies `NumCompaniesWorked` as the response and `Attrition` as the explanatory variable, calculates the observed difference in sample means in the order `"Yes"` minus `"No"`, saves it as `observed`, and prints `observed`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-5
+#| echo: false
+learnr2::question(
+  "To evaluate the same two-group difference with fewer distributional assumptions, we can use resampling in infer. Recall that the maximum likelihood estimator for a Poisson mean is the sample mean. Replace the code in that chunk so that infer specifies NumCompaniesWorked as the response and Attrition as the explanatory variable, calculates the observed difference in sample means in the order \"Yes\" minus \"No\", saves it as observed, and prints observed. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-5-answer
+#| echo: true
+observed <- attrition |>
+  specify(NumCompaniesWorked ~ Attrition) |>
+  calculate(stat = "diff in means", order = c("Yes", "No"))
+observed
+```
+
+###
+
+`specify()` and `calculate()` record the observed difference in group means as `stat = 0.295` prior companies (`2.941 - 2.646`), matching the numerator and denominator rates behind the `1.11` ratio (`2.941 / 2.646`) in `poisson.test()`.
+
+### Exercise 6
+
+Update that chunk so that, with random seed `2101`, **infer** generates `1000` bootstrap resamples of `NumCompaniesWorked` by `Attrition`, calculates the difference in means (`"Yes"` minus `"No"`) for each resample into `bootstrapped`, stores the 95% percentile confidence interval in `percentile_ci`, and prints `percentile_ci`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-6
+#| echo: false
+learnr2::question(
+  "Update that chunk so that, with random seed 2101, infer generates 1000 bootstrap resamples of NumCompaniesWorked by Attrition, calculates the difference in means (\"Yes\" minus \"No\") for each resample into bootstrapped, stores the 95% percentile confidence interval in percentile_ci, and prints percentile_ci. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-6-answer
+#| echo: true
+set.seed(2101)
+bootstrapped <- attrition |>
+  specify(NumCompaniesWorked ~ Attrition) |>
+  generate(reps = 1000, type = "bootstrap") |>
+  calculate(stat = "diff in means", order = c("Yes", "No"))
+
+percentile_ci <- get_ci(bootstrapped)
+percentile_ci
+```
+
+###
+
+Unlike `poisson.test()`, the 95% bootstrap percentile interval `(-0.0797, 0.661)` crosses zero! Resampling employees with replacement via `generate()` and `get_ci()` preserves the true empirical variance (`6.24` rather than `2.69`), revealing that the raw `0.295` difference is noisy before adjusting for career length.
+
+### Exercise 7
+
+Update that chunk to visualize the `bootstrapped` distribution in **infer** and shade the `percentile_ci` endpoints. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: two-sample-count-comparisons-7
+#| echo: false
+learnr2::question(
+  "Update that chunk to visualize the bootstrapped distribution in infer and shade the percentile_ci endpoints. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-7-answer
+#| echo: true
+#| fig-alt: "Histogram of 1,000 bootstrap differences in mean prior companies worked (Yes minus No for Attrition), centered near 0.30. The shaded 95% percentile confidence interval spans from -0.080 on the left to 0.661 on the right, visibly overlapping zero."
+visualize(bootstrapped) +
+  shade_confidence_interval(endpoints = percentile_ci)
+```
+
+###
+
+`visualize()` paired with `shade_confidence_interval()` highlights the central 95% of the `1,000` bootstrap differences from `-0.080` to `0.661`, showing that zero sits inside the plausible range when we drop the strict Poisson variance constraint.
+
+### Exercise 8
+
+If we require a p-value without assuming a Poisson distribution, **infer** can run a permutation test that shuffles group labels under the null hypothesis of independence. Replace the code in that chunk so that, after computing `observed`, it uses random seed `2102` to hypothesize independence between `NumCompaniesWorked` and `Attrition`, generate `1000` permuted replicates, calculate the difference in means (`"Yes"` minus `"No"`) into `permuted`, and compute the two-sided p-value for `observed`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-8
+#| echo: false
+learnr2::question(
+  "If we require a p-value without assuming a Poisson distribution, infer can run a permutation test that shuffles group labels under the null hypothesis of independence. Replace the code in that chunk so that, after computing observed, it uses random seed 2102 to hypothesize independence between NumCompaniesWorked and Attrition, generate 1000 permuted replicates, calculate the difference in means (\"Yes\" minus \"No\") into permuted, and compute the two-sided p-value for observed. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-8-answer
+#| echo: true
+set.seed(2102)
+permuted <- attrition |>
+  specify(NumCompaniesWorked ~ Attrition) |>
+  hypothesize(null = "independence") |>
+  generate(reps = 1000, type = "permute") |>
+  calculate(stat = "diff in means", order = c("Yes", "No"))
+
+permuted |>
+  get_p_value(obs_stat = observed, direction = "two-sided")
+```
+
+###
+
+Adding `hypothesize()` and switching `generate()` to `"permute"` produces a two-sided `p_value = 0.11`, nine times larger than the parametric `poisson.test()` p-value of `0.0122` and fully consistent with the bootstrap interval crossing zero.
+
+### Exercise 9
+
+Update that chunk to visualize `permuted` in **infer** and shade the two-sided p-value region defined by `observed`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: two-sample-count-comparisons-9
+#| echo: false
+learnr2::question(
+  "Update that chunk to visualize permuted in infer and shade the two-sided p-value region defined by observed. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-9-answer
+#| echo: true
+#| fig-alt: "Histogram of 1,000 permuted differences in mean prior companies worked under the null hypothesis of independence, centered symmetrically at 0 between roughly -0.55 and 0.55. A vertical red line at the observed difference of 0.295 cuts off noticeable shaded tail areas on both sides totaling 11% of the null distribution."
+visualize(permuted) +
+  shade_p_value(obs_stat = observed, direction = "two-sided")
+```
+
+###
+
+`shade_p_value()` places the vertical line at `0.295` well inside the shoulders of the null permutation histogram rather than far out in the tail, illustrating that `11%` of random label shuffles produce a gap at least this large.
+
+### Exercise 10
+
+Replace the code in that chunk so that it assembles a two-row comparison tibble contrasting `"Poisson rate test"` (`"Rate ratio (Yes / No)"`) and `"Bootstrap & permutation"` (`"Diff in means (Yes - No)"`) across columns `method`, `estimand`, `estimate`, `conf_low`, `conf_high`, and `p_value`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it assembles a two-row comparison tibble contrasting \"Poisson rate test\" (\"Rate ratio (Yes / No)\") and \"Bootstrap & permutation\" (\"Diff in means (Yes - No)\") across columns method, estimand, estimate, conf_low, conf_high, and p_value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-10-answer
+#| echo: true
+poisson_tidy <- poisson.test(c(697, 3262), T = c(237, 1233)) |>
+  tidy()
+
+perm_p <- permuted |>
+  get_p_value(obs_stat = observed, direction = "two-sided")
+
+tibble(
+  method = c("Poisson rate test", "Bootstrap & permutation"),
+  estimand = c("Rate ratio (Yes / No)", "Diff in means (Yes - No)"),
+  estimate = c(poisson_tidy$estimate, observed$stat),
+  conf_low = c(poisson_tidy$conf.low, percentile_ci$lower_ci),
+  conf_high = c(poisson_tidy$conf.high, percentile_ci$upper_ci),
+  p_value = c(poisson_tidy$p.value, perm_p$p_value)
+)
+```
+
+###
+
+Putting both tests side by side highlights two crucial lessons: overdispersion (`var = 6.24` vs. `mean = 2.69`) makes unadjusted Poisson intervals artificially narrow (`p = 0.0122` vs. `0.11`), and two-sample tests ignore covariates like career length that strongly shape how many prior employers a worker has had.
+
+### Exercise 11
+
+Replace the code in that chunk (using random seed `2101` and `1000` bootstrap replicates) with a polished histogram (`25` bins with white borders) of the bootstrap differences in mean prior companies (`"Yes"` minus `"No"`), marking `0` with a dashed vertical line and the 95% percentile interval bounds (`-0.080` and `0.661`) with solid vertical lines, and adding a title, a subtitle reporting the `0.295` observed gap and 95% interval, clear axis titles, a source caption naming `modeldata::attrition` (`n = 1,470`), and a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: two-sample-count-comparisons-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk (using random seed 2101 and 1000 bootstrap replicates) with a polished histogram (25 bins with white borders) of the bootstrap differences in mean prior companies (\"Yes\" minus \"No\"), marking 0 with a dashed vertical line and the 95% percentile interval bounds (-0.080 and 0.661) with solid vertical lines, and adding a title, a subtitle reporting the 0.295 observed gap and 95% interval, clear axis titles, a source caption naming modeldata::attrition (n = 1,470), and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: two-sample-count-comparisons-11-answer
+#| echo: true
+#| fig-alt: "Polished 25-bin histogram of 1,000 bootstrap differences in mean prior companies worked between departing and staying employees in modeldata::attrition. Solid vertical bounds at -0.080 and 0.661 bracket the dashed zero reference line, showing that the unadjusted +0.295 difference overlaps zero once count overdispersion is respected."
+set.seed(2101)
+boot_df <- attrition |>
+  specify(NumCompaniesWorked ~ Attrition) |>
+  generate(reps = 1000, type = "bootstrap") |>
+  calculate(stat = "diff in means", order = c("Yes", "No"))
+
+ci_bounds <- get_ci(boot_df)
+
+ggplot(boot_df, aes(x = stat)) +
+  geom_histogram(bins = 25, fill = "steelblue", color = "white") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.8) +
+  geom_vline(
+    xintercept = c(ci_bounds$lower_ci, ci_bounds$upper_ci),
+    linewidth = 0.9,
+    color = "firebrick"
+  ) +
+  theme_minimal() +
+  labs(
+    title = "Bootstrap Distribution of Difference in Mean Prior Companies by Attrition",
+    subtitle = "Observed gap (+0.295 companies) has a 95% bootstrap interval of (-0.080, 0.661) overlapping zero",
+    x = "Difference in Mean Prior Companies Worked (Left Company Minus Stayed)",
+    y = "Bootstrap Replicates",
+    caption = "Source: IBM HR Analytics Employee Attrition, modeldata::attrition (n = 1,470; 1,000 resamples)"
+  )
+```
+
+###
+
+The unadjusted difference overlaps zero in part because departing employees tend to be younger with fewer total working years—a confounding factor that only a multivariable regression model can disentangle.
+
+### Exercise 12
+
+Render `analysis.qmd`, then commit and push your changes with the commit message:
+
+```default
+Complete two-sample count tests with infer
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: two-sample-count-comparisons-12
+#| echo: false
+learnr2::question(
+  "Render analysis.qmd, then commit and push your changes with the commit message: Complete two-sample count tests with infer In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a4c91e2 Complete two-sample count tests with infer
+7b20f18 Load inferential modeling packages and attrition data
+3e19d04 Initial commit
+```
+
+###
+
+Two-sample tests provide a fast starting point, but inferential questions in observational studies almost always require controlling for competing predictors in a regression model.
+
+## Log-linear models and bootstrap intervals
+
+In a Poisson generalized linear model (GLM), predictors enter linearly on the log-rate scale:
+
+$$
+\log(\lambda) = \beta_0 + \beta_1 x_1 + \dots + \beta_p x_p
+$$
+
+In this section, you will fit log-linear Poisson models with **[parsnip](https://parsnip.tidymodels.org/)** and **poissonreg**, check Poisson confidence intervals against bootstrap intervals from **[rsample](https://rsample.tidymodels.org/)**, test nested models with `anova()`, and compare competing specifications across bootstrap resamples using `AIC()`, `int_pctl()`, and `int_t()`.
+
+### Exercise 1
+
+Add a new chunk to `analysis.qmd` that defines a default Poisson regression specification via **poissonreg**, fits `NumCompaniesWorked` on `Attrition`, `OverTime`, `Gender`, `TotalWorkingYears`, `YearsAtCompany`, and `PercentSalaryHike` in `attrition` as `log_lin_fit`, and tidies the fitted coefficients with 90% parametric confidence intervals. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that defines a default Poisson regression specification via poissonreg, fits NumCompaniesWorked on Attrition, OverTime, Gender, TotalWorkingYears, YearsAtCompany, and PercentSalaryHike in attrition as log_lin_fit, and tidies the fitted coefficients with 90% parametric confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-1-answer
+#| echo: true
+log_lin_spec <- poisson_reg()
+
+log_lin_fit <- log_lin_spec |>
+  fit(
+    NumCompaniesWorked ~ Attrition + OverTime + Gender +
+      TotalWorkingYears + YearsAtCompany + PercentSalaryHike,
+    data = attrition
+  )
+
+tidy(log_lin_fit, conf.int = TRUE, conf.level = 0.90)
+```
+
+###
+
+Once we hold `TotalWorkingYears` (`0.0471`, $p < 10^{-100}$) and `YearsAtCompany` (`-0.0530`, $p < 10^{-60}$) fixed, `AttritionYes` jumps to `0.226` with a 90% interval of `(0.152, 0.298)` and $p = 3.23 \times 10^{-7}$. By contrast, `PercentSalaryHike` (`-0.00388`, $p = 0.374$, 90% interval `(-0.0111, 0.00328)`) shows no meaningful association with prior employer counts.
+
+### Exercise 2
+
+Update that chunk so that it tidies `log_lin_fit` on the exponentiated rate-ratio scale (`exponentiate = TRUE`) with 90% confidence intervals. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-2
+#| echo: false
+learnr2::question(
+  "Update that chunk so that it tidies log_lin_fit on the exponentiated rate-ratio scale (exponentiate = TRUE) with 90% confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-2-answer
+#| echo: true
+tidy(log_lin_fit, conf.int = TRUE, conf.level = 0.90, exponentiate = TRUE)
+```
+
+###
+
+Exponentiating log-linear slopes turns additive log-rate shifts into multiplicative rate ratios: at the same career length and current-company tenure, departing employees have `1.25` times (`25%` more) expected prior employers than staying employees, with a 90% interval of `(1.16, 1.35)`.
+
+### Exercise 3
+
+To check whether Poisson likelihood standard errors are too narrow under overdispersion, **rsample** provides a regression-interval helper to compute bootstrap-t confidence intervals without relying on the Poisson variance formula. Replace the code in that chunk (adding `#| warning: false` to silence low-resample advisories) so that, with random seed `2103`, **rsample** computes 90% bootstrap regression intervals (`200` resamples, GLM model function, Poisson family) for the same six-predictor formula, saves the result as `glm_boot`, and prints `glm_boot`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-3
+#| echo: false
+learnr2::question(
+  "To check whether Poisson likelihood standard errors are too narrow under overdispersion, rsample provides a regression-interval helper to compute bootstrap-t confidence intervals without relying on the Poisson variance formula. Replace the code in that chunk (adding #| warning: false to silence low-resample advisories) so that, with random seed 2103, rsample computes 90% bootstrap regression intervals (200 resamples, GLM model function, Poisson family) for the same six-predictor formula, saves the result as glm_boot, and prints glm_boot. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-3-answer
+#| echo: true
+#| warning: false
+set.seed(2103)
+glm_boot <- reg_intervals(
+  NumCompaniesWorked ~ Attrition + OverTime + Gender +
+    TotalWorkingYears + YearsAtCompany + PercentSalaryHike,
+  data = attrition,
+  model_fn = "glm",
+  family = poisson,
+  times = 200
+)
+glm_boot
+```
+
+###
+
+Under `reg_intervals()`, `AttritionYes` remains convincingly positive with 90% student-t interval `(0.103, 0.333)`, whereas `GenderMale` widens to `(-0.153, 0.0253)` and now crosses zero once the Poisson variance assumption is relaxed!
+
+### Exercise 4
+
+Update that chunk to join the 90% parametric interval widths from `log_lin_fit` (excluding the intercept) with the bootstrap interval widths from `glm_boot`, computing `param_width`, `boot_width`, and `width_ratio` (`boot_width / param_width`) for each predictor. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-4
+#| echo: false
+learnr2::question(
+  "Update that chunk to join the 90% parametric interval widths from log_lin_fit (excluding the intercept) with the bootstrap interval widths from glm_boot, computing param_width, boot_width, and width_ratio (boot_width / param_width) for each predictor. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-4-answer
+#| echo: true
+tidy(log_lin_fit, conf.int = TRUE, conf.level = 0.90) |>
+  filter(term != "(Intercept)") |>
+  transmute(term, param_width = conf.high - conf.low) |>
+  inner_join(
+    glm_boot |>
+      transmute(term, boot_width = .upper - .lower),
+    by = "term"
+  ) |>
+  mutate(width_ratio = boot_width / param_width)
+```
+
+###
+
+Every bootstrap 90% interval is `1.46` to `1.75` times wider than its purely parametric Poisson counterpart! If the counts were truly equidispersed Poisson draws, parametric and bootstrap intervals would have nearly identical widths (`width_ratio` near `1.0`).
+
+### Exercise 5
+
+Update that chunk to stack the `student-t` rows from `glm_boot` and the `"parametric"` 90% interval rows from `log_lin_fit` (excluding the intercept) and plot `.estimate` and horizontal error bars (`.lower` to `.upper`) by `term`, colored and shaped by `method`, with dodged positions and a dotted vertical line at `0`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-5
+#| echo: false
+learnr2::question(
+  "Update that chunk to stack the student-t rows from glm_boot and the \"parametric\" 90% interval rows from log_lin_fit (excluding the intercept) and plot .estimate and horizontal error bars (.lower to .upper) by term, colored and shaped by method, with dodged positions and a dotted vertical line at 0. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-5-answer
+#| echo: true
+#| fig-alt: "Dodged point-and-errorbar chart comparing 90% parametric and student-t bootstrap confidence intervals across six Poisson GLM coefficients. Bootstrap intervals are roughly 50% to 75% wider on every term, pushing GenderMale across the dotted zero line while AttritionYes remains well above zero."
+glm_boot |>
+  select(term, method = .method, .estimate, .lower, .upper) |>
+  bind_rows(
+    tidy(log_lin_fit, conf.int = TRUE, conf.level = 0.90) |>
+      filter(term != "(Intercept)") |>
+      transmute(
+        term,
+        method = "parametric",
+        .estimate = estimate,
+        .lower = conf.low,
+        .upper = conf.high
+      )
+  ) |>
+  ggplot(aes(x = .estimate, y = term, color = method, shape = method)) +
+  geom_vline(xintercept = 0, linetype = 3) +
+  geom_point(size = 2.5, position = position_dodge(width = 0.5)) +
+  geom_errorbar(
+    aes(xmin = .lower, xmax = .upper),
+    width = 0.25,
+    position = position_dodge(width = 0.5)
+  ) +
+  labs(x = "GLM coefficients", y = NULL, color = NULL, shape = NULL)
+```
+
+###
+
+Visualizing both interval methods side by side immediately separates fragile findings (`GenderMale`, which crosses zero under the bootstrap) from robust effects (`AttritionYes`, `TotalWorkingYears`, and `YearsAtCompany`), while confirming that `PercentSalaryHike` sits right on zero under both methods.
+
+### Exercise 6
+
+To formally test whether `PercentSalaryHike` can be dropped ($H_0: \beta_{\text{PercentSalaryHike}} = 0$), we can compare nested models with a likelihood ratio test (LRT). Replace the code in that chunk so that it fits a reduced Poisson model `log_lin_reduced` omitting `PercentSalaryHike`, runs an LRT comparing the extracted GLM engines of `log_lin_reduced` and `log_lin_fit`, and tidies the output. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-6
+#| echo: false
+learnr2::question(
+  "To formally test whether PercentSalaryHike can be dropped, we can compare nested models with a likelihood ratio test (LRT). Replace the code in that chunk so that it fits a reduced Poisson model log_lin_reduced omitting PercentSalaryHike, runs an LRT comparing the extracted GLM engines of log_lin_reduced and log_lin_fit, and tidies the output. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-6-answer
+#| echo: true
+#| warning: false
+log_lin_reduced <- log_lin_spec |>
+  fit(
+    NumCompaniesWorked ~ Attrition + OverTime + Gender +
+      TotalWorkingYears + YearsAtCompany,
+    data = attrition
+  )
+
+anova(
+  extract_fit_engine(log_lin_reduced),
+  extract_fit_engine(log_lin_fit),
+  test = "LRT"
+) |>
+  tidy()
+```
+
+###
+
+Extracting the underlying `glm` objects with `extract_fit_engine()` and passing them to `anova(..., test = "LRT")` yields a deviance change of `0.792` on `1` degree of freedom (`p.value = 0.373`), closely matching the single-fit Wald p-value (`0.374`) and supporting removal of `PercentSalaryHike`.
+
+### Exercise 7
+
+Prior-employer counts accumulate rapidly early in a career before plateauing among senior veterans, suggesting quadratic curvature in `TotalWorkingYears` and `YearsAtCompany`. When comparing competing models across model families—or assessing overall penalized fit—we can evaluate the Akaike information criterion (`AIC()`), where smaller values indicate better fit. Replace the code in that chunk so that it fits `log_lin_curved` (adding squared terms for `TotalWorkingYears` and `YearsAtCompany` to `log_lin_reduced`) and builds a two-row tibble comparing `model`, `aic`, and `delta_aic` (`aic - min(aic)`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-7
+#| echo: false
+learnr2::question(
+  "Prior-employer counts accumulate rapidly early in a career before plateauing among senior veterans, suggesting quadratic curvature in TotalWorkingYears and YearsAtCompany. When comparing competing models across model families—or assessing overall penalized fit—we can evaluate the Akaike information criterion (AIC), where smaller values indicate better fit. Replace the code in that chunk so that it fits log_lin_curved (adding squared terms for TotalWorkingYears and YearsAtCompany to log_lin_reduced) and builds a two-row tibble comparing model, aic, and delta_aic. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-7-answer
+#| echo: true
+log_lin_curved <- log_lin_spec |>
+  fit(
+    NumCompaniesWorked ~ Attrition + OverTime + Gender +
+      TotalWorkingYears + I(TotalWorkingYears^2) +
+      YearsAtCompany + I(YearsAtCompany^2),
+    data = attrition
+  )
+
+tibble(
+  model = c("Reduced linear Poisson", "Curved experience Poisson"),
+  aic = c(
+    AIC(extract_fit_engine(log_lin_reduced)),
+    AIC(extract_fit_engine(log_lin_curved))
+  )
+) |>
+  mutate(delta_aic = aic - min(aic))
+```
+
+###
+
+Accounting for career-stage curvature lowers `AIC()` from `6,378` to `6,226`—a `152`-point improvement after penalizing for the two extra quadratic parameters. Still, a single pair of AIC numbers does not tell us how stable that advantage is relative to sampling noise.
+
+### Exercise 8
+
+To gauge AIC uncertainty and prepare bootstrap parameter intervals, we can fit both models across bootstrap resamples created with `apparent = TRUE` in **rsample**. Replace the code in that chunk so that, with random seed `2104`, it creates `200` bootstrap splits of `attrition` (with `apparent = TRUE`), maps Poisson GLM fits for both the reduced linear formula and the curved experience formula across the splits into `bootstrap_models`, extracts `linear_aic`, `curved_aic`, and tidied `curved_coefs`, and summarizes across the non-apparent splits the proportion of resamples where `curved_aic < linear_aic` and the mean AIC drop. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-8
+#| echo: false
+learnr2::question(
+  "To gauge AIC uncertainty and prepare bootstrap parameter intervals, we can fit both models across bootstrap resamples created with apparent = TRUE in rsample. Replace the code in that chunk so that, with random seed 2104, it creates 200 bootstrap splits of attrition (with apparent = TRUE), maps Poisson GLM fits for both the reduced linear formula and the curved experience formula across the splits into bootstrap_models, extracts linear_aic, curved_aic, and tidied curved_coefs, and summarizes across the non-apparent splits the proportion of resamples where curved_aic < linear_aic and the mean AIC drop. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-8-answer
+#| echo: true
+linear_form <- NumCompaniesWorked ~ Attrition + OverTime + Gender +
+  TotalWorkingYears + YearsAtCompany
+curved_form <- NumCompaniesWorked ~ Attrition + OverTime + Gender +
+  TotalWorkingYears + I(TotalWorkingYears^2) +
+  YearsAtCompany + I(YearsAtCompany^2)
+
+set.seed(2104)
+bootstrap_models <- bootstraps(attrition, times = 200, apparent = TRUE) |>
+  mutate(
+    linear_fit = map(splits, \(s) glm(linear_form, family = poisson, data = analysis(s))),
+    curved_fit = map(splits, \(s) glm(curved_form, family = poisson, data = analysis(s))),
+    linear_aic = map_dbl(linear_fit, AIC),
+    curved_aic = map_dbl(curved_fit, AIC),
+    curved_coefs = map(curved_fit, tidy)
+  )
+
+bootstrap_models |>
+  filter(id != "Apparent") |>
+  summarize(
+    prop_curved_better = mean(curved_aic < linear_aic),
+    mean_aic_drop = mean(linear_aic - curved_aic)
+  )
+```
+
+###
+
+Across `100%` (`prop_curved_better = 1`) of the `200` bootstrap resamples, the curved experience Poisson model beats the linear specification, lowering AIC by an average of `155` points. Using `bootstraps()` with `map()` works seamlessly even for base R or custom engines outside **parsnip**.
+
+### Exercise 9
+
+Because `curved_coefs` stores both `estimate` and `std.error` from **broom**, **rsample** can compute both percentile intervals and bootstrap-t intervals. Update that chunk (with `#| warning: false`) to bind the 90% percentile intervals and 90% student-t intervals for `curved_coefs` from `bootstrap_models` and arrange by `term` and `.method`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-9
+#| echo: false
+learnr2::question(
+  "Because curved_coefs stores both estimate and std.error, rsample can compute both percentile intervals and bootstrap-t intervals. Update that chunk (with #| warning: false) to bind the 90% percentile intervals and 90% student-t intervals for curved_coefs from bootstrap_models and arrange by term and .method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-9-answer
+#| echo: true
+#| warning: false
+bind_rows(
+  int_pctl(bootstrap_models, curved_coefs),
+  int_t(bootstrap_models, curved_coefs)
+) |>
+  arrange(term, .method)
+```
+
+###
+
+Both `int_pctl()` and `int_t()` agree closely across every parameter: `AttritionYes` grows even stronger (`0.266`, student-t 90% interval `(0.148, 0.374)`), while the negative quadratic slope on `TotalWorkingYears` (`-0.00281`, student-t `(-0.00338, -0.00208)`) confirms diminishing additions to prior-employer counts late in a career.
+
+### Exercise 10
+
+Update that chunk to unnest `curved_coefs` from the non-apparent rows of `bootstrap_models`, filter out `"(Intercept)"`, and plot a faceted histogram (`25` bins, white borders, free x-scales) of `estimate` by `term` with a dashed gray vertical reference line at `0`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-10
+#| echo: false
+learnr2::question(
+  "Update that chunk to unnest curved_coefs from the non-apparent rows of bootstrap_models, filter out \"(Intercept)\", and plot a faceted histogram (25 bins, white borders, free x-scales) of estimate by term with a dashed gray vertical reference line at 0. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-10-answer
+#| echo: true
+#| fig-alt: "Seven-panel faceted histogram of 200 bootstrap coefficient estimates for the curved Poisson regression model, with free x-axes and dashed vertical lines at zero. Six terms—AttritionYes, OverTimeYes, TotalWorkingYears, YearsAtCompany, and both squared terms—lie completely clear of zero, while only GenderMale straddles zero."
+bootstrap_models |>
+  filter(id != "Apparent") |>
+  unnest(curved_coefs) |>
+  filter(term != "(Intercept)") |>
+  ggplot(aes(x = estimate)) +
+  geom_histogram(bins = 25, color = "white") +
+  facet_wrap(~ term, scales = "free_x") +
+  geom_vline(xintercept = 0, linetype = 2, color = "gray60")
+```
+
+###
+
+Inspecting the empirical bootstrap histograms checks for skewness or non-convergent outlier fits: here all seven slope distributions are unimodal and symmetric, explaining why the percentile (`int_pctl()`) and student-t (`int_t()`) intervals match so closely.
+
+### Exercise 11
+
+Replace the code in that chunk (using `#| warning: false` and random seed `2103` with `200` bootstrap resamples) with a polished dodged point-and-errorbar chart comparing the `"Parametric (Poisson GLM)"` and `"Bootstrap-t (rsample)"` 90% confidence intervals on the multiplicative rate-ratio scale (`exp` of estimates and bounds) for the five predictors in `log_lin_reduced`. Relabel the predictor names into readable English ordered by effect size, draw a dashed reference line at rate ratio `1`, format the x-axis with **scales**, use a minimal theme, and include a clear title, takeaway subtitle, axis labels, and source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk (using #| warning: false and random seed 2103 with 200 bootstrap resamples) with a polished dodged point-and-errorbar chart comparing the \"Parametric (Poisson GLM)\" and \"Bootstrap-t (rsample)\" 90% confidence intervals on the multiplicative rate-ratio scale for the five predictors in log_lin_reduced. Relabel the predictor names into readable English ordered by effect size, draw a dashed reference line at rate ratio 1, format the x-axis with scales, use a minimal theme, and include a clear title, takeaway subtitle, axis labels, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-11-answer
+#| echo: true
+#| warning: false
+#| fig-alt: "Polished dodged point-and-errorbar plot comparing 90% Parametric Poisson GLM and Bootstrap-t rate-ratio confidence intervals across five employee predictors, with a dashed vertical line at 1.00. Leaving the company (rate ratio 1.25, bootstrap-t 90% CI 1.11 to 1.40) and working years (1.05 per year) stay well above 1.00, whereas Male vs. Female (0.94) widens across 1.00 under bootstrap resampling."
+set.seed(2103)
+reduced_boot <- reg_intervals(
+  NumCompaniesWorked ~ Attrition + OverTime + Gender +
+    TotalWorkingYears + YearsAtCompany,
+  data = attrition,
+  model_fn = "glm",
+  family = poisson,
+  times = 200
+)
+
+reduced_boot |>
+  transmute(
+    term,
+    method = "Bootstrap-t (rsample)",
+    est = exp(.estimate),
+    low = exp(.lower),
+    high = exp(.upper)
+  ) |>
+  bind_rows(
+    tidy(log_lin_reduced, conf.int = TRUE, conf.level = 0.90, exponentiate = TRUE) |>
+      filter(term != "(Intercept)") |>
+      transmute(
+        term,
+        method = "Parametric (Poisson GLM)",
+        est = estimate,
+        low = conf.low,
+        high = conf.high
+      )
+  ) |>
+  mutate(
+    predictor = recode(
+      term,
+      AttritionYes = "Left Company (Yes vs. No)",
+      TotalWorkingYears = "Total Working Years (+1 yr)",
+      GenderMale = "Gender (Male vs. Female)",
+      OverTimeYes = "Works Overtime (Yes vs. No)",
+      YearsAtCompany = "Years at Current Company (+1 yr)"
+    ),
+    predictor = fct_reorder(predictor, est)
+  ) |>
+  ggplot(aes(x = est, y = predictor, color = method, shape = method)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "gray50") +
+  geom_point(size = 2.8, position = position_dodge(width = 0.55)) +
+  geom_errorbar(
+    aes(xmin = low, xmax = high),
+    width = 0.25,
+    linewidth = 0.7,
+    position = position_dodge(width = 0.55)
+  ) +
+  scale_x_continuous(labels = label_number(accuracy = 0.01)) +
+  theme_minimal() +
+  labs(
+    title = "Poisson Rate Ratios for Prior Companies Worked: Parametric vs. Bootstrap 90% CIs",
+    subtitle = "Overdispersion widens bootstrap intervals by ~60%, yet attrition (1.25x) and tenure remain decisive",
+    x = "Multiplicative Rate Ratio on Prior Companies Worked",
+    y = NULL,
+    color = "Interval Method",
+    shape = "Interval Method",
+    caption = "Source: IBM HR Analytics Employee Attrition, modeldata::attrition (n = 1,470; 200 bootstrap resamples)"
+  )
+```
+
+###
+
+Controlling for career length reverses the ambiguous unadjusted two-sample result from the first section (`p = 0.11`), showing that departing employees have a `1.25` rate ratio (90% bootstrap-t interval `1.11` to `1.40`) even after accounting for count overdispersion.
+
+### Exercise 12
+
+Render `analysis.qmd`, then commit and push your changes with the commit message:
+
+```default
+Assess log-linear Poisson models with bootstrap intervals
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: log-linear-models-and-bootstrap-intervals-12
+#| echo: false
+learnr2::question(
+  "Render analysis.qmd, then commit and push your changes with the commit message: Assess log-linear Poisson models with bootstrap intervals In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+9f02d3b Assess log-linear Poisson models with bootstrap intervals
+a4c91e2 Complete two-sample count tests with infer
+7b20f18 Load inferential modeling packages and attrition data
+```
+
+###
+
+Combining parametric generalized linear models with **rsample** bootstrap intervals gives you interpretable rate-ratio estimates while protecting your scientific conclusions against distributional misspecification.
+
+## Summary
+
+This tutorial covered [Chapter 21: Inferential Analysis](https://www.tmwr.org/inferential.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to compare count outcomes across groups with `poisson.test()`, **broom**, and nonparametric bootstrap and permutation workflows in **infer**, fit log-linear Poisson models with **poissonreg**, prune unnecessary terms via likelihood ratio tests, and check distributional assumptions and AIC differences with `reg_intervals()`, `bootstraps()`, `int_pctl()`, and `int_t()` in **rsample**.
+
+For deeper coverage of generalized linear models and likelihood inference, read Annette J. Dobson and Adrian G. Barnett's [*An Introduction to Generalized Linear Models*](https://doi.org/10.1201/9781315182780), and see Volume 73 of [*The American Statistician*](https://www.tandfonline.com/toc/utas20/73/) on moving beyond p-values toward interval and Bayesian estimation. Within the **tidymodels** ecosystem, explore **[multilevelmod](https://multilevelmod.tidymodels.org/)** for hierarchical mixed-effects models and **[tidyposterior](https://tidyposterior.tidymodels.org/)** for Bayesian model comparisons.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/inferential-analysis/blob/main/analysis.qmd`.
+
+###
+
+Your repository now documents a full inferential workflow—from checking raw count dispersion and permutation tests to validating multivariable Poisson rate ratios with bootstrap intervals.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/inferential-analysis/`.
+
+###
+
+The **tidymodels** framework supports far more than predictive accuracy: **broom**, **infer**, **poissonreg**, and **rsample** make hypothesis testing, parameter interval estimation, and assumption checking tidy and reproducible across R's modeling ecosystem.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "inferential-analysis")
+```

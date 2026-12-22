@@ -1,0 +1,1044 @@
+---
+title: "A Tidyverse Primer"
+subtitle: "Tidyverse design principles, resampling tibbles, functional programming, and transit ridership pipelines."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 2
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(modeldata)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 2: A Tidyverse Primer](https://www.tmwr.org/tidyverse.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how human-centered tidyverse design principles guide **[tidymodels](https://www.tidymodels.org/)**, how tibbles store bootstrap resamples in list columns, how pure functions and mapping tools replace error-prone loops, and how piped transformations prepare Chicago transit ridership data for modeling.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `tidyverse-primer`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"A Tidyverse Primer"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named tidyverse-primer. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"A Tidyverse Primer\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+The tidyverse is a collection of R packages that share a high-level design philosophy and low-level grammar and data structures, so that learning one package makes it easier to learn the next. Both **tidymodels** and the tidyverse build on core R, with **tidymodels** applying tidyverse principles to building models.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **tidymodels**, **[modeldata](https://modeldata.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, modeldata, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(modeldata)
+library(scales)
+```
+
+###
+
+Loading **tidymodels** attaches core modeling packages alongside **tidyverse** tools, while **modeldata** supplies real-world modeling datasets including Chicago elevated train station ridership in `Chicago`.
+
+### Exercise 3
+
+We will analyze `Chicago` from **modeldata** in the second section of this tutorial. Check its help page first so you know what unit `ridership` uses and what the station columns represent.
+
+In the R Terminal, run `?Chicago`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "We will analyze Chicago from modeldata in the second section of this tutorial. Check its help page first so you know what unit ridership uses and what the station columns represent. In the R Terminal, run ?Chicago. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Chicago ridership data
+
+Details:
+
+     These data are from Kuhn and Johnson (2020) and contain an
+     _abbreviated_ training set for modeling the number of people (in
+     thousands) who enter the Clark and Lake L station.
+
+     The 'date' column corresponds to the current date. The columns
+     with station names ('Austin' through 'California') are a _sample_
+     of the columns used in the original analysis (for file size
+     reasons). These are 14 day lag variables (i.e. date - 14 days).
+     There are columns related to weather and sports team schedules.
+
+     The station at 35th and Archer is contained in the column
+     'Archer_35th' to make it a valid R column name.
+```
+
+###
+
+Reading the documentation reveals three modeling details right away: `ridership` measures daily entries at the Clark and Lake L station in thousands, the 20 station columns (`Austin` through `California`) store 14-day lagged ridership, and 35th and Archer was renamed `Archer_35th` to form a valid R variable name.
+
+## Tidyverse principles and functional programming
+
+The tidyverse prioritizes human-centered syntax, reusable tibble structures, readable pipelines, and side-effect-free functions. This section explores those four design principles using the 32 1974 automobiles in `mtcars` and bootstrap resamples from **[rsample](https://rsample.tidymodels.org/)**.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that converts `mtcars` into a tibble with row names saved in a `model` column, sorts the cars in ascending order of `gear` and then `mpg`, and keeps the first 10 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that converts mtcars into a tibble with row names saved in a model column, sorts the cars in ascending order of gear and then mpg, and keeps the first 10 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-1-answer
+#| echo: true
+mtcars |>
+  as_tibble(rownames = "model") |>
+  arrange(gear, mpg) |>
+  slice_head(n = 10)
+```
+
+###
+
+Sorting a data frame in base R requires row-subscripting with `mtcars[order(mtcars$gear, mtcars$mpg), ]`, whereas `arrange()` in **[dplyr](https://dplyr.tidyverse.org/)** uses an explicit verb and unquoted column names. At the top of the sorted table sit two heavy 3-gear V8 sedans, `Cadillac Fleetwood` and `Lincoln Continental`, tied for the lowest fuel economy at 10.4 mpg.
+
+### Exercise 2
+
+Replace the code in that chunk so that it converts `mtcars` to a tibble with row names in `model`, selects `model`, `mpg`, and every column whose name ends with `"t"`, sorts `mpg` from highest to lowest, and keeps the first 8 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it converts mtcars to a tibble with row names in model, selects model, mpg, and every column whose name ends with \"t\", sorts mpg from highest to lowest, and keeps the first 8 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-2-answer
+#| echo: true
+mtcars |>
+  as_tibble(rownames = "model") |>
+  select(model, mpg, ends_with("t")) |>
+  arrange(desc(mpg)) |>
+  slice_head(n = 8)
+```
+
+###
+
+Unquoted *selector functions* like `ends_with("t")` match `drat` (rear axle ratio) and `wt` (weight in thousands of pounds) by readable naming rules rather than column positions. Explicit verb names and shared prefixes—such as the `glue_` family in **[glue](https://glue.tidyverse.org/)**—avoid opaque names like base R's `solve()` for matrix inversion, while here `Toyota Corolla` leads at 33.9 mpg and just 1.84 thousand pounds.
+
+### Exercise 3
+
+Suppose we want the logarithm of fuel efficiency divided by weight for each car. Replace the code in that chunk so that it defines a pure helper function taking fuel efficiency, weight, and an optional logarithm base defaulting to natural logs, applies that function pairwise across `mpg` and `wt` to create `log_ratio`, and displays `model`, `cyl`, `mpg`, `wt`, and `log_ratio` sorted from highest to lowest `log_ratio`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-3
+#| echo: false
+learnr2::question(
+  "Suppose we want the logarithm of fuel efficiency divided by weight for each car. Replace the code in that chunk so that it defines a pure helper function taking fuel efficiency, weight, and an optional logarithm base defaulting to natural logs, applies that function pairwise across mpg and wt to create log_ratio, and displays model, cyl, mpg, wt, and log_ratio sorted from highest to lowest log_ratio. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-3-answer
+#| echo: true
+compute_log_ratio <- function(mpg, wt, log_base = exp(1)) {
+  log(mpg / wt, base = log_base)
+}
+
+mtcars |>
+  as_tibble(rownames = "model") |>
+  mutate(log_ratio = map2_dbl(mpg, wt, compute_log_ratio)) |>
+  select(model, cyl, mpg, wt, log_ratio) |>
+  arrange(desc(log_ratio))
+```
+
+###
+
+For functional programming, a function's output should depend only on its inputs and produce no side effects like printing to the console or mutating global state, allowing `map2_dbl()` in **[purrr](https://purrr.tidyverse.org/)** to return a guaranteed double-precision vector instead of an explicit `for` loop. Although `Toyota Corolla` has the highest raw mileage (33.9 mpg), `Lotus Europa` tops `log_ratio` at 3.00 because it achieves 30.4 mpg at only 1.51 thousand pounds.
+
+### Exercise 4
+
+Whenever possible, **tidymodels** functions reuse existing tibble structures rather than inventing unfamiliar object classes. Replace the code in that chunk so that, with random seed `1`, it creates 3 bootstrap resamples of `mtcars`, prints the resample object, and prints its class vector. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-4
+#| echo: false
+learnr2::question(
+  "Whenever possible, tidymodels functions reuse existing tibble structures rather than inventing unfamiliar object classes. Replace the code in that chunk so that, with random seed 1, it creates 3 bootstrap resamples of mtcars, prints the resample object, and prints its class vector. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-4-answer
+#| echo: true
+set.seed(1)
+boot_samp <- bootstraps(mtcars, times = 3)
+boot_samp
+class(boot_samp)
+```
+
+###
+
+`bootstraps()` from **rsample** returns an object inheriting `"tbl_df"` and `"data.frame"` whose `splits` column is a *list column* of `rsplit` objects (`[32/13]`, `[32/17]`, and `[32/11]` indicating 32 analysis rows and 11 to 17 out-of-bag assessment rows). Specialized formats like sparse matrices help inside a single algorithm, whereas a tibble with list columns stays flexible across an entire modeling workflow.
+
+### Exercise 5
+
+Because `splits` is a vector-like list column inside a tibble, functional mapping tools work directly on resamples without changing the table's structure. Replace the code in that chunk so that, with random seed `1`, it draws 25 bootstrap resamples of `mtcars` and adds numeric columns `mean_mpg`, `mean_wt`, and `mean_log_ratio` (the mean natural log of `mpg` divided by `wt`) computed on each resample's analysis set. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-5
+#| echo: false
+learnr2::question(
+  "Because splits is a vector-like list column inside a tibble, functional mapping tools work directly on resamples without changing the table's structure. Replace the code in that chunk so that, with random seed 1, it draws 25 bootstrap resamples of mtcars and adds numeric columns mean_mpg, mean_wt, and mean_log_ratio (the mean natural log of mpg divided by wt) computed on each resample's analysis set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-5-answer
+#| echo: true
+set.seed(1)
+bootstraps(mtcars, times = 25) |>
+  mutate(
+    mean_mpg = map_dbl(splits, \(x) mean(analysis(x)$mpg)),
+    mean_wt = map_dbl(splits, \(x) mean(analysis(x)$wt)),
+    mean_log_ratio = map_dbl(splits, \(x) mean(log(analysis(x)$mpg / analysis(x)$wt)))
+  )
+```
+
+###
+
+Passing an anonymous function to `map_dbl()` extracts one double per `rsplit` while keeping the `splits` and `id` columns intact in the same 25-row tibble. Across just the first 10 bootstrap draws, `mean_mpg` fluctuates between 19.5 (`Bootstrap01` and `Bootstrap03`) and 21.5 (`Bootstrap07`) as lighter or heavier cars are sampled more often.
+
+### Exercise 6
+
+Scale up the resample count to quantify sampling variability across 200 bootstrap draws. Replace the code in that chunk so that, with random seed `1`, it creates 200 bootstrap resamples of `mtcars`, computes each analysis sample's average `mpg` and average natural log of `mpg / wt`, and summarizes both statistics by their mean, standard deviation, 2.5th percentile, and 97.5th percentile, rounded to 2 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-6
+#| echo: false
+learnr2::question(
+  "Scale up the resample count to quantify sampling variability across 200 bootstrap draws. Replace the code in that chunk so that, with random seed 1, it creates 200 bootstrap resamples of mtcars, computes each analysis sample's average mpg and average natural log of mpg / wt, and summarizes both statistics by their mean, standard deviation, 2.5th percentile, and 97.5th percentile, rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-6-answer
+#| echo: true
+set.seed(1)
+bootstraps(mtcars, times = 200) |>
+  mutate(
+    mean_mpg = map_dbl(splits, \(x) mean(analysis(x)$mpg)),
+    mean_log_ratio = map_dbl(splits, \(x) mean(log(analysis(x)$mpg / analysis(x)$wt)))
+  ) |>
+  summarize(
+    mpg_mean = mean(mean_mpg),
+    mpg_sd = sd(mean_mpg),
+    mpg_low = quantile(mean_mpg, 0.025),
+    mpg_high = quantile(mean_mpg, 0.975),
+    ratio_mean = mean(mean_log_ratio),
+    ratio_sd = sd(mean_log_ratio),
+    ratio_low = quantile(mean_log_ratio, 0.025),
+    ratio_high = quantile(mean_log_ratio, 0.975)
+  ) |>
+  mutate(across(everything(), \(x) round(x, 2)))
+```
+
+###
+
+Across 200 bootstrap resamples, average fuel economy centers at 20.18 mpg (SD 1.07, middle 95% from 18.30 to 22.23 mpg), while the mean log efficiency-to-weight ratio centers at 1.85 (SD 0.11, middle 95% from 1.63 to 2.04). Chaining resample creation, functional mapping, and summary statistics in one unbroken `|>` pipeline keeps every transformation readable from top to bottom.
+
+### Exercise 7
+
+Before plotting fuel economy against vehicle weight, inspect how engine size structures `mtcars`. Replace the code in that chunk so that it groups `mtcars` by cylinder count `cyl`, calculates the car count, mean `wt`, mean `mpg`, and mean natural log of `mpg / wt` rounded to 2 decimal places, and sorts by `cyl`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-7
+#| echo: false
+learnr2::question(
+  "Before plotting fuel economy against vehicle weight, inspect how engine size structures mtcars. Replace the code in that chunk so that it groups mtcars by cylinder count cyl, calculates the car count, mean wt, mean mpg, and mean natural log of mpg / wt rounded to 2 decimal places, and sorts by cyl. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-7-answer
+#| echo: true
+mtcars |>
+  summarize(
+    cars = n(),
+    mean_wt = round(mean(wt), 2),
+    mean_mpg = round(mean(mpg), 2),
+    mean_log_ratio = round(mean(log(mpg / wt)), 2),
+    .by = cyl
+  ) |>
+  arrange(cyl)
+```
+
+###
+
+Engine cylinder groups separate `mtcars` sharply: the 11 four-cylinder cars average 2.29 thousand pounds and 26.66 mpg (`mean_log_ratio` of 2.47), the 7 six-cylinder cars average 3.12 thousand pounds and 19.74 mpg (1.85), and the 14 eight-cylinder cars average 4.00 thousand pounds and 15.10 mpg (1.33).
+
+### Exercise 8
+
+Check the lightest and heaviest vehicles in `mtcars` to see what sits at both ends of the weight axis. Replace the code in that chunk so that it converts `mtcars` to a tibble with `model` from row names, filters to cars with `wt` below 2.0 or above 4.5 thousand pounds, selects `model`, `cyl`, `wt`, and `mpg`, and sorts by `wt`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-8
+#| echo: false
+learnr2::question(
+  "Check the lightest and heaviest vehicles in mtcars to see what sits at both ends of the weight axis. Replace the code in that chunk so that it converts mtcars to a tibble with model from row names, filters to cars with wt below 2.0 or above 4.5 thousand pounds, selects model, cyl, wt, and mpg, and sorts by wt. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-8-answer
+#| echo: true
+mtcars |>
+  as_tibble(rownames = "model") |>
+  filter(wt < 2.0 | wt > 4.5) |>
+  select(model, cyl, wt, mpg) |>
+  arrange(wt)
+```
+
+###
+
+Four subcompact 4-cylinder cars weigh under 2,000 pounds (`Lotus Europa` at 1.51 through `Fiat X1-9` at 1.94), whereas three full-size V8 luxury sedans exceed 5,200 pounds (`Cadillac Fleetwood` at 5.25, `Chrysler Imperial` at 5.34, and `Lincoln Continental` at 5.42) with no cars at all between 4.07 and 5.25 thousand pounds.
+
+### Exercise 9
+
+Build the chapter's scatterplot pipeline comparing fuel efficiency against car weight. Replace the code in that chunk so that it plots `mpg` on the vertical axis against `wt` on the horizontal axis for `mtcars`, adding both points and a straight ordinary-least-squares regression line with its confidence band. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-9
+#| echo: false
+learnr2::question(
+  "Build the chapter's scatterplot pipeline comparing fuel efficiency against car weight. Replace the code in that chunk so that it plots mpg on the vertical axis against wt on the horizontal axis for mtcars, adding both points and a straight ordinary-least-squares regression line with its confidence band. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-9-answer
+#| echo: true
+#| fig-alt: "Scatterplot of miles per gallon against weight in thousands of pounds for 32 cars in mtcars with a downward-sloping linear regression line and gray 95% confidence band. Fuel efficiency drops steeply from above 30 mpg near 1.6 thousand pounds to around 10 mpg above 5.2 thousand pounds, with both the lightest 4-cylinder cars and heaviest V8 sedans sitting slightly above the straight line."
+ggplot(mtcars, aes(x = wt, y = mpg)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ x)
+```
+
+###
+
+In **[ggplot2](https://ggplot2.tidyverse.org/)**, layering plot components with `+` starts from a data frame (`mtcars`) and returns a `ggplot` object rather than another data frame, illustrating that **tidymodels** pipelines can likewise start with data or specifications and return rich model components. Notice that both the lightest subcompacts below 2.0 thousand pounds and the three 5.25–5.42 thousand pound sedans lie on or above the straight line (`-5.34` mpg per thousand pounds), hinting at mild upward curvature.
+
+### Exercise 10
+
+Polish that scatterplot into a publication-ready figure that highlights cylinder groups and readable units. Replace the code in that chunk so that it formats cylinder count as `"4 Cylinders"`, `"6 Cylinders"`, and `"8 Cylinders"` for point color and shape, keeps the overall black dashed linear trend line across all 32 cars (without a confidence ribbon), formats the horizontal axis in pounds by scaling `wt` by 1,000 with comma labels, uses a minimal theme, and adds a declarative title, a subtitle stating the `-5.3` mpg per 1,000-pound slope and cylinder separation, human-readable axis and legend labels, and a source caption citing the 1974 *Motor Trend* dataset (`n = 32`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-10
+#| echo: false
+learnr2::question(
+  "Polish that scatterplot into a publication-ready figure that highlights cylinder groups and readable units. Replace the code in that chunk so that it formats cylinder count as \"4 Cylinders\", \"6 Cylinders\", and \"8 Cylinders\" for point color and shape, keeps the overall black dashed linear trend line across all 32 cars (without a confidence ribbon), formats the horizontal axis in pounds by scaling wt by 1,000 with comma labels, uses a minimal theme, and adds a declarative title, a subtitle stating the -5.3 mpg per 1,000-pound slope and cylinder separation, human-readable axis and legend labels, and a source caption citing the 1974 Motor Trend dataset (n = 32). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-10-answer
+#| echo: true
+#| fig-alt: "Polished scatterplot of fuel economy (mpg) by vehicle weight (lbs) for 32 1974 automobiles colored and shaped by engine size (4, 6, and 8 Cylinders) with a dashed overall linear trend line. Mileage falls by 5.3 mpg per 1,000 lbs as cars step from light 4-cylinder models (around 1,500–3,200 lbs and 21–34 mpg) through 6-cylinder mid-size cars to heavy 8-cylinder sedans extending past 5,400 lbs."
+mtcars |>
+  mutate(cylinders = paste(cyl, "Cylinders")) |>
+  ggplot(aes(x = wt, y = mpg)) +
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    se = FALSE,
+    color = "gray35",
+    linetype = "dashed",
+    linewidth = 0.8
+  ) +
+  geom_point(aes(color = cylinders, shape = cylinders), size = 2.8, alpha = 0.9) +
+  scale_x_continuous(labels = label_comma(scale = 1000, suffix = " lbs")) +
+  theme_minimal() +
+  labs(
+    title = "Fuel Economy by Vehicle Weight and Engine Size",
+    subtitle = "Mileage drops 5.3 mpg per 1,000 lbs across distinct 4-, 6-, and 8-cylinder tiers",
+    x = "Vehicle Weight",
+    y = "Fuel Economy (mpg)",
+    color = "Engine",
+    shape = "Engine",
+    caption = "Source: 1974 Motor Trend US magazine (mtcars, n = 32 automobiles)"
+  )
+```
+
+###
+
+Encoding engine size by both color and shape reveals that weight and cylinder count move together across three distinct tiers, while the three 5,250–5,424 lb V8 cruisers flatten out around 10.4–14.7 mpg rather than continuing downward along the linear line.
+
+### Exercise 11
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add mtcars tidyverse principles and bootstrap analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: tidyverse-principles-and-functional-programming-11
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add mtcars tidyverse principles and bootstrap analysis In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+9c4e12a (HEAD -> main, origin/main) Add mtcars tidyverse principles and bootstrap analysis
+4b81f03 Initial commit
+```
+
+###
+
+Designing modeling functions to accept tibbles, work cleanly inside pipes, and avoid side effects ensures the same mental model carries from exploratory graphics into resampling and model fitting.
+
+## Tibbles and Chicago ridership pipelines
+
+Tibbles tighten several permissive base R `data.frame` behaviors that frequently cause silent modeling bugs. After verifying those safeguards directly, this section builds a tidyverse data-cleaning and aggregation pipeline on Chicago elevated train station ridership in `Chicago`—mirroring the chapter's Chicago transit workflow using packaged data from **modeldata** rather than a live download via **[readr](https://readr.tidyverse.org/)**.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that compares a base R `data.frame` and a **[tibble](https://tibble.tidyverse.org/)** built from columns named `"station 1"` (`1:2`) and `"rides"` (`3:4`): print a named list showing the default `data.frame` column names, partial-matching `$ri` on a `data.frame` (created with `check.names = FALSE`) versus on the tibble (with warnings suppressed), and the class of single-column subsetting `[, "rides"]` on each. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that compares a base R data.frame and a tibble built from columns named \"station 1\" (1:2) and \"rides\" (3:4): print a named list showing the default data.frame column names, partial-matching $ri on a data.frame (created with check.names = FALSE) versus on the tibble (with warnings suppressed), and the class of single-column subsetting [, \"rides\"] on each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-1-answer
+#| echo: true
+df <- data.frame(`station 1` = 1:2, rides = 3:4, check.names = FALSE)
+tbbl <- tibble(`station 1` = 1:2, rides = 3:4)
+
+list(
+  default_df_names = names(data.frame(`station 1` = 1:2, rides = 3:4)),
+  df_partial_match = df$ri,
+  tbbl_partial_match = suppressWarnings(tbbl$ri),
+  df_single_col_class = class(df[, "rides"]),
+  tbbl_single_col_class = class(tbbl[, "rides"])
+)
+```
+
+###
+
+Tibbles prevent three classic `data.frame` traps at once: they preserve non-syntactic names like `"station 1"` instead of mangling spaces into `"station.1"`, return `NULL` instead of silently matching `df$ri` to `rides`, and keep single-column `[` subsets as `"tbl_df"` data frames rather than dropping dimensions to a bare `"integer"` vector.
+
+### Exercise 2
+
+Replace the code in that chunk so that it prints `Chicago`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it prints Chicago. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-2-answer
+#| echo: true
+Chicago
+```
+
+###
+
+Printing a 5,698-row by 50-column tibble automatically truncates output to 10 rows and wraps remaining column names cleanly instead of flooding the page. The first five rows sit around 15.4 to 15.9 thousand daily Clark and Lake entries before row 6 drops abruptly to 2.42 thousand on a weekend.
+
+### Exercise 3
+
+Verify the date span and completeness of `ridership` and the 20 lagged station columns named in the character vector `stations` (also loaded by **modeldata**). Replace the code in that chunk so that it selects `date`, `ridership`, and every column listed in `stations`, and summarizes total days `n_days`, `first_date`, `last_date`, and total missing cell count `missing_values`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-3
+#| echo: false
+learnr2::question(
+  "Verify the date span and completeness of ridership and the 20 lagged station columns named in the character vector stations (also loaded by modeldata). Replace the code in that chunk so that it selects date, ridership, and every column listed in stations, and summarizes total days n_days, first_date, last_date, and total missing cell count missing_values. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-3-answer
+#| echo: true
+Chicago |>
+  select(date, ridership, all_of(stations)) |>
+  summarize(
+    n_days = n(),
+    first_date = min(date),
+    last_date = max(date),
+    missing_values = sum(is.na(pick(everything())))
+  )
+```
+
+###
+
+Using `all_of(stations)` safely selects all 20 station columns from an external character vector and fails immediately if any expected column name is absent. All 5,698 daily records from `2001-01-22` through `2016-08-28` are complete with 0 missing values.
+
+### Exercise 4
+
+Extract the day of the week from `date` to quantify how strongly downtown commuter demand depends on the calendar. Replace the code in that chunk so that it adds `day_of_week` (full weekday names starting on Monday) and `day_type` (`"Weekend"` for Saturday and Sunday, `"Weekday"` otherwise), summarizes `days`, `mean_rides`, `median_rides`, and `max_rides` (rounded to 2 decimal places) by `day_of_week` and `day_type`, and sorts from Monday through Sunday. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-4
+#| echo: false
+learnr2::question(
+  "Extract the day of the week from date to quantify how strongly downtown commuter demand depends on the calendar. Replace the code in that chunk so that it adds day_of_week (full weekday names starting on Monday) and day_type (\"Weekend\" for Saturday and Sunday, \"Weekday\" otherwise), summarizes days, mean_rides, median_rides, and max_rides (rounded to 2 decimal places) by day_of_week and day_type, and sorts from Monday through Sunday. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-4-answer
+#| echo: true
+Chicago |>
+  mutate(
+    day_of_week = wday(date, label = TRUE, abbr = FALSE, week_start = 1),
+    day_type = if_else(day_of_week %in% c("Saturday", "Sunday"), "Weekend", "Weekday")
+  ) |>
+  summarize(
+    days = n(),
+    mean_rides = round(mean(ridership), 2),
+    median_rides = round(median(ridership), 2),
+    max_rides = round(max(ridership), 2),
+    .by = c(day_of_week, day_type)
+  ) |>
+  arrange(day_of_week)
+```
+
+###
+
+Date helpers in **[lubridate](https://lubridate.tidyverse.org/)** turn `date` into ordered day-of-week labels, showing that `Chicago` spans exactly 814 full Monday-through-Sunday weeks (`814 * 7 = 5,698` days). Weekday ridership averages 16.51 to 17.81 thousand entries (medians 17.10 to 18.11 thousand), whereas weekend entries plunge more than threefold to 4.96 thousand on Saturday and 3.84 thousand on Sunday.
+
+### Exercise 5
+
+Notice that every weekday's `mean_rides` in Exercise 4 is roughly 0.3 to 0.6 thousand lower than its `median_rides`, hinting at low-ridership weekday outliers. Replace the code in that chunk so that it keeps only Monday-through-Friday rows and displays the 10 lowest-ridership weekdays with `date`, `day_of_week`, `ridership`, `Clark_Lake` (entries 14 days earlier), and `temp`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-5
+#| echo: false
+learnr2::question(
+  "Notice that every weekday's mean_rides in Exercise 4 is roughly 0.3 to 0.6 thousand lower than its median_rides, hinting at low-ridership weekday outliers. Replace the code in that chunk so that it keeps only Monday-through-Friday rows and displays the 10 lowest-ridership weekdays with date, day_of_week, ridership, Clark_Lake (entries 14 days earlier), and temp. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-5-answer
+#| echo: true
+Chicago |>
+  mutate(day_of_week = wday(date, label = TRUE, abbr = FALSE, week_start = 1)) |>
+  filter(!day_of_week %in% c("Saturday", "Sunday")) |>
+  select(date, day_of_week, ridership, Clark_Lake, temp) |>
+  arrange(ridership) |>
+  slice_head(n = 10)
+```
+
+###
+
+Every single one of the 10 quietest weekdays is a major holiday—seven Christmas Days (`0.60` to `1.33` thousand riders), New Year's Day 2002 (`1.10` thousand), and two Thanksgiving Thursdays (`1.38` and `1.48` thousand)—even though `Clark_Lake` 14 days earlier recorded normal commuter volume of 14.6 to 18.6 thousand riders. Any model relying on day-of-week and 14-day lags without holiday indicators will overpredict these dates by more than 15,000 riders.
+
+### Exercise 6
+
+Now inspect the upper tail to see what drives the peak ridership days in `Chicago`. Replace the code in that chunk so that it displays the 8 highest-ridership days across the entire dataset with `date`, `day_of_week`, `ridership`, `Clark_Lake`, `Blackhawks_Home`, and `Cubs_Home`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-6
+#| echo: false
+learnr2::question(
+  "Now inspect the upper tail to see what drives the peak ridership days in Chicago. Replace the code in that chunk so that it displays the 8 highest-ridership days across the entire dataset with date, day_of_week, ridership, Clark_Lake, Blackhawks_Home, and Cubs_Home. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-6-answer
+#| echo: true
+Chicago |>
+  mutate(day_of_week = wday(date, label = TRUE, abbr = FALSE, week_start = 1)) |>
+  select(date, day_of_week, ridership, Clark_Lake, Blackhawks_Home, Cubs_Home) |>
+  arrange(desc(ridership)) |>
+  slice_head(n = 8)
+```
+
+###
+
+The four busiest days in the entire 16-year series are all downtown championship parades: the Blackhawks Stanley Cup rallies on `2010-06-11` (26.1 thousand), `2013-06-28` (24.8 thousand), and `2015-06-18` (24.7 thousand), plus the White Sox World Series rally on `2005-10-28` (25.1 thousand). Because parades happen days after the clinching game, `Blackhawks_Home` is `0` on those rally dates even as downtown station entries surge 5,000 to 8,500 riders above their 14-day lag.
+
+### Exercise 7
+
+In the chapter's multi-station pipeline, station records are grouped by station name and summarized with mean and maximum ridership. Reshape the 20 lagged station columns in `Chicago` from wide to long format so each station can be summarized the same way: replace the code in that chunk so that it pivots the `stations` columns into `station` and `lag14_rides`, computes `mean_rides`, `median_rides`, and `max_rides` (rounded to 2 decimal places) per station, and sorts from highest to lowest `mean_rides`, printing all 20 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-7
+#| echo: false
+learnr2::question(
+  "In the chapter's multi-station pipeline, station records are grouped by station name and summarized with mean and maximum ridership. Reshape the 20 lagged station columns in Chicago from wide to long format so each station can be summarized the same way: replace the code in that chunk so that it pivots the stations columns into station and lag14_rides, computes mean_rides, median_rides, and max_rides (rounded to 2 decimal places) per station, and sorts from highest to lowest mean_rides, printing all 20 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-7-answer
+#| echo: true
+Chicago |>
+  select(all_of(stations)) |>
+  pivot_longer(cols = everything(), names_to = "station", values_to = "lag14_rides") |>
+  summarize(
+    mean_rides = round(mean(lag14_rides), 2),
+    median_rides = round(median(lag14_rides), 2),
+    max_rides = round(max(lag14_rides), 2),
+    .by = station
+  ) |>
+  arrange(desc(mean_rides)) |>
+  print(n = 20)
+```
+
+###
+
+Reshaping wide predictor columns with `pivot_longer()` in **[tidyr](https://tidyr.tidyverse.org/)** lets one `summarize()` call rank all 20 L stations at once. Downtown Loop transfer hub `Clark_Lake` (`mean_rides` of 13.60 thousand, `max_rides` of 26.06 thousand) handles well over twice the average volume of second-place `Quincy_Wells` (5.58 thousand) and nearly 16 times that of neighborhood stop `California` (0.85 thousand).
+
+### Exercise 8
+
+Before plotting long-term annual trends at Clark and Lake, check how many daily records each calendar year contains. Replace the code in that chunk so that it extracts calendar `year` from `date`, counts `days` along with `first_date` and `last_date` per year, and prints all 16 rows sorted by `year`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-8
+#| echo: false
+learnr2::question(
+  "Before plotting long-term annual trends at Clark and Lake, check how many daily records each calendar year contains. Replace the code in that chunk so that it extracts calendar year from date, counts days along with first_date and last_date per year, and prints all 16 rows sorted by year. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-8-answer
+#| echo: true
+Chicago |>
+  mutate(year = year(date)) |>
+  summarize(
+    days = n(),
+    first_date = min(date),
+    last_date = max(date),
+    .by = year
+  ) |>
+  arrange(year) |>
+  print(n = 16)
+```
+
+###
+
+Checking annual coverage catches two incomplete boundary years before they distort annual averages: `2001` has 344 days starting `2001-01-22`, and `2016` has only 241 days ending `2016-08-28` (omitting the autumn commuter season and winter holidays), whereas `2002` through `2015` contain all 365 or 366 days (`5,113` complete days in total).
+
+### Exercise 9
+
+Summarize annual weekday and weekend ridership across the 14 complete calendar years from 2002 through 2015. Replace the code in that chunk so that it filters `Chicago` to years `2002` through `2015`, labels Saturday and Sunday as `"Weekend"` and Monday through Friday as `"Weekday"`, computes mean daily ridership per `year` and `day_type` rounded to 2 decimal places, and pivots `day_type` into side-by-side `Weekday` and `Weekend` columns sorted by `year`, printing all 14 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-9
+#| echo: false
+learnr2::question(
+  "Summarize annual weekday and weekend ridership across the 14 complete calendar years from 2002 through 2015. Replace the code in that chunk so that it filters Chicago to years 2002 through 2015, labels Saturday and Sunday as \"Weekend\" and Monday through Friday as \"Weekday\", computes mean daily ridership per year and day_type rounded to 2 decimal places, and pivots day_type into side-by-side Weekday and Weekend columns sorted by year, printing all 14 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-9-answer
+#| echo: true
+Chicago |>
+  mutate(
+    year = year(date),
+    day_type = if_else(wday(date, week_start = 1) >= 6, "Weekend", "Weekday")
+  ) |>
+  filter(year %in% 2002:2015) |>
+  summarize(
+    mean_rides = round(mean(ridership), 2),
+    .by = c(year, day_type)
+  ) |>
+  pivot_wider(names_from = day_type, values_from = mean_rides) |>
+  arrange(year) |>
+  print(n = 14)
+```
+
+###
+
+Over the 14 complete calendar years from 2002 to 2015, average weekday entries at Clark and Lake climbed 38% from 14.81 thousand (after dipping to 14.44 thousand in 2004) to 20.37 thousand, while average weekend entries more than doubled (+160%) from 2.50 thousand to 6.50 thousand.
+
+### Exercise 10
+
+Plot those annual weekday and weekend ridership trajectories as an initial exploratory time-series graphic. Replace the code in that chunk so that it filters `Chicago` to complete years `2002` through `2015`, computes mean daily `ridership` by `year` and `day_type` (`"Weekday"` versus `"Weekend"`), and draws a line-and-point chart of mean ridership by `year` colored by `day_type`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-10
+#| echo: false
+learnr2::question(
+  "Plot those annual weekday and weekend ridership trajectories as an initial exploratory time-series graphic. Replace the code in that chunk so that it filters Chicago to complete years 2002 through 2015, computes mean daily ridership by year and day_type (\"Weekday\" versus \"Weekend\"), and draws a line-and-point chart of mean ridership by year colored by day_type. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-10-answer
+#| echo: true
+#| fig-alt: "Line-and-point chart of annual mean daily ridership (in thousands) at the Clark and Lake L station from 2002 through 2015 with separate lines for Weekday and Weekend. Both series trend steadily upward after 2004, with Weekday entries rising from roughly 14.8 to 20.4 thousand and Weekend entries rising from 2.5 to 6.5 thousand."
+Chicago |>
+  mutate(
+    year = year(date),
+    day_type = if_else(wday(date, week_start = 1) >= 6, "Weekend", "Weekday")
+  ) |>
+  filter(year %in% 2002:2015) |>
+  summarize(mean_rides = mean(ridership), .by = c(year, day_type)) |>
+  ggplot(aes(x = year, y = mean_rides, color = day_type)) +
+  geom_line() +
+  geom_point()
+```
+
+###
+
+Piping data filtering, date extraction, grouped aggregation, and **ggplot2** layers in one expression turns 5,113 daily rows into a clear two-regime trend: steady post-2004 growth interrupted only briefly on both curves during the 2009 recession (`18.18` to `17.78` thousand on weekdays and `4.68` to `4.40` thousand on weekends).
+
+### Exercise 11
+
+Refine the Clark and Lake ridership chart into a finished, publication-ready graphic. Replace the code in that chunk so that it plots annual mean daily entries for complete years `2002` through `2015` by `day_type` (`"Weekday"` ordered before `"Weekend"`), formats the vertical axis in actual rider counts (multiplying `mean_rides` by 1,000 via comma labels and starting the vertical axis at 0), sets two-year breaks on the horizontal axis (`2002` to `2014`), uses a minimal theme, and includes a declarative title, a subtitle reporting the rise from 14,810 to 20,370 weekday riders and 2,500 to 6,500 weekend riders, clear axis and legend titles, and a source caption noting the 5,113 complete days in **modeldata**'s `Chicago` dataset. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-11
+#| echo: false
+learnr2::question(
+  "Refine the Clark and Lake ridership chart into a finished, publication-ready graphic. Replace the code in that chunk so that it plots annual mean daily entries for complete years 2002 through 2015 by day_type (\"Weekday\" ordered before \"Weekend\"), formats the vertical axis in actual rider counts (multiplying mean_rides by 1,000 via comma labels and starting the vertical axis at 0), sets two-year breaks on the horizontal axis (2002 to 2014), uses a minimal theme, and includes a declarative title, a subtitle reporting the rise from 14,810 to 20,370 weekday riders and 2,500 to 6,500 weekend riders, clear axis and legend titles, and a source caption noting the 5,113 complete days in modeldata's Chicago dataset. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tibbles-and-chicago-ridership-pipelines-11-answer
+#| echo: true
+#| fig-alt: "Polished line-and-point chart of annual average daily station entries at Chicago's Clark and Lake L station from 2002 to 2015 for Weekday and Weekend service, anchored at zero on the vertical axis. Weekday entries climb from 14,810 per day in 2002 to 20,370 in 2015 while Weekend entries more than double from 2,500 to 6,500 per day."
+Chicago |>
+  mutate(
+    year = year(date),
+    day_type = factor(
+      if_else(wday(date, week_start = 1) >= 6, "Weekend", "Weekday"),
+      levels = c("Weekday", "Weekend")
+    )
+  ) |>
+  filter(year %in% 2002:2015) |>
+  summarize(mean_rides = mean(ridership), .by = c(year, day_type)) |>
+  ggplot(aes(x = year, y = mean_rides, color = day_type, shape = day_type)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2.5) +
+  scale_x_continuous(breaks = seq(2002, 2014, by = 2)) +
+  scale_y_continuous(
+    labels = label_comma(scale = 1000),
+    limits = c(0, NA),
+    expand = expansion(mult = c(0, 0.08))
+  ) +
+  theme_minimal() +
+  labs(
+    title = "Daily Ridership at Chicago's Clark and Lake L Station (2002–2015)",
+    subtitle = "Weekday entries rose from 14,810 to 20,370 while weekend entries more than doubled (2,500 to 6,500)",
+    x = "Calendar Year",
+    y = "Average Daily Station Entries",
+    color = "Schedule",
+    shape = "Schedule",
+    caption = "Source: Chicago Transit Authority via modeldata::Chicago (complete years 2002–2015, n = 5,113 days)"
+  )
+```
+
+###
+
+Anchoring the vertical axis at zero shows both the persistent ~14,000-rider weekday commuter premium and the sustained secular growth that any time-series model of `Chicago` must account for alongside 14-day station lags and holiday indicators.
+
+## Summary
+
+This tutorial covered [Chapter 2: A Tidyverse Primer](https://www.tmwr.org/tidyverse.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how human-centered tidyverse design principles guide **tidymodels**, how tibbles store bootstrap resamples in list columns, how pure functions and mapping tools replace error-prone loops, and how piped transformations prepare Chicago transit ridership data for modeling.
+
+Think of the **tidymodels** framework as applying tidyverse principles to the domain of building models: reusing tibbles and list columns, chaining readable steps with `|>`, and writing pure functions without side effects. For the complete set of strategies behind tidyverse package and function design, read [*Tidyverse design guide*](https://design.tidyverse.org/) by Hadley Wickham, and for deeper practice with tibbles, **dplyr**, **tidyr**, **lubridate**, and **purrr**, read [*R for Data Science* (2nd edition)](https://r4ds.hadley.nz/) by Hadley Wickham, Mine Çetinkaya-Rundel, and Garrett Grolemund.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/tidyverse-primer/blob/main/analysis.qmd`.
+
+###
+
+Your finished `analysis.qmd` pairs a cylinder-stratified weight-and-mileage graphic on `mtcars` with a 14-year weekday-versus-weekend transit growth graphic on `Chicago`, built with the same tibble and pipe conventions used throughout **tidymodels**.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/tidyverse-primer/`.
+
+###
+
+Next, "A Review of R Modeling Fundamentals" examines core R formula syntax, interaction terms, and statistical hypothesis tests so you can see how base R conventions and tidyverse principles work together inside **tidymodels**.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "tidyverse-primer")
+```

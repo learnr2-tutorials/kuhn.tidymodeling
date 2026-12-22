@@ -1,0 +1,1129 @@
+---
+title: "A Model Workflow"
+subtitle: "Bind preprocessing, model specifications, special formulas, workflow sets, and final test-split evaluation into a unified modeling process."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 7
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+library(workflowsets)
+library(multilevelmod)
+library(lme4)
+library(ranger)
+library(rpart)
+library(broom)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 7: A Model Workflow](https://www.tmwr.org/workflows.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to bundle preprocessing steps and model specifications into a unified **[workflows](https://workflows.tidymodels.org/)** object, pass raw variables and random-effects formulas cleanly to specialized engines, compare candidate predictor sets with **[workflowsets](https://workflowsets.tidymodels.org/)**, and evaluate a finalized workflow on held-out test data.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `model-workflow`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"A Model Workflow"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named model-workflow. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"A Model Workflow\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Conventional thinking equates a statistical model with its parameter-fitting equation alone, overlooking predictor screening, missing-data imputation, scale transformations, and classification probability cutoffs. In **[tidymodels](https://www.tidymodels.org/)**, a *model workflow* encapsulates preprocessing, model fitting, and post-processing into a single estimation object.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **tidymodels**, **workflowsets**, **[multilevelmod](https://multilevelmod.tidymodels.org/)**, **[lme4](https://cran.r-project.org/package=lme4)**, **[ranger](https://cran.r-project.org/package=ranger)**, **[rpart](https://cran.r-project.org/package=rpart)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, workflowsets, multilevelmod, lme4, ranger, rpart, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+library(workflowsets)
+library(multilevelmod)
+library(lme4)
+library(ranger)
+library(rpart)
+library(broom)
+library(scales)
+```
+
+###
+
+Other software ecosystems call chained modeling steps *pipelines*, but in R a pipeline already refers to expressions linked with `|>`. Calling the modeling container a *workflow* avoids ambiguity and provides a single entry point for fitting and prediction.
+
+## Building and updating workflows
+
+Every data-driven operation before or after parameter estimation carries statistical uncertainty and belongs inside the modeling workflow. This section prepares the Ames housing dataset from **[modeldata](https://modeldata.tidymodels.org/)**, verifies why preprocessing outside the split leaks test information, pairs **[parsnip](https://parsnip.tidymodels.org/)** models with formulas and raw variable selectors, and fits a multilevel random-effects workflow on longitudinal sleep-deprivation data.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that transforms `Sale_Price` in `ames` (`2,930` residential sales in Ames, Iowa) to its base-10 logarithm and drops unused factor levels from `Neighborhood`, creates an 80/20 training/testing split stratified by `Sale_Price` with random seed `502`, and summarizes the row count `n`, mean `Sale_Price`, and standard deviation of `Sale_Price` in each partition. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that transforms Sale_Price in ames (2,930 residential sales in Ames, Iowa) to its base-10 logarithm and drops unused factor levels from Neighborhood, creates an 80/20 training/testing split stratified by Sale_Price with random seed 502, and summarizes the row count n, mean Sale_Price, and standard deviation of Sale_Price in each partition. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-1-answer
+#| echo: true
+data(ames, package = "modeldata")
+
+ames_log <- ames |>
+  mutate(
+    Sale_Price = log10(Sale_Price),
+    Neighborhood = fct_drop(Neighborhood)
+  )
+
+set.seed(502)
+ames_split <- initial_split(ames_log, prop = 0.80, strata = Sale_Price)
+ames_train <- training(ames_split)
+ames_test  <- testing(ames_split)
+
+bind_rows(
+  ames_train |> mutate(partition = "Training"),
+  ames_test  |> mutate(partition = "Testing")
+) |>
+  group_by(partition) |>
+  summarize(
+    n = n(),
+    mean_log_price = mean(Sale_Price),
+    sd_log_price = sd(Sale_Price)
+  )
+```
+
+###
+
+Stratifying on base-10 log sale price aligns both partitions at a mean of `5.22` (about `\$166,000`), allocating `2,342` homes to `ames_train` (`SD = 0.176`) and `588` homes to `ames_test` (`SD = 0.182`). Dropping the empty `"Hayden_Lake"` level (`0` rows in `ames`) prevents rank-deficient dummy columns when fitting linear models across neighborhoods.
+
+### Exercise 2
+
+Treating principal component analysis (PCA) as a known step outside the workflow leaks test-set structure into preprocessing. Replace the code in that chunk so that it runs centered, scaled PCA on six Ames size predictors (`Lot_Area`, `Gr_Liv_Area`, `Total_Bsmt_SF`, `First_Flr_SF`, `Garage_Area`, and `Wood_Deck_SF`) once on `ames_train` alone and once on all `2,930` rows of `ames_log` before splitting, comparing each component's variance proportion explained and first-component loadings. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-2
+#| echo: false
+learnr2::question(
+  "Treating principal component analysis (PCA) as a known step outside the workflow leaks test-set structure into preprocessing. Replace the code in that chunk so that it runs centered, scaled PCA on six Ames size predictors (Lot_Area, Gr_Liv_Area, Total_Bsmt_SF, First_Flr_SF, Garage_Area, and Wood_Deck_SF) once on ames_train alone and once on all 2,930 rows of ames_log before splitting, comparing each component's variance proportion explained and first-component loadings. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-2-answer
+#| echo: true
+size_vars <- c(
+  "Lot_Area", "Gr_Liv_Area", "Total_Bsmt_SF",
+  "First_Flr_SF", "Garage_Area", "Wood_Deck_SF"
+)
+
+pca_train <- prcomp(ames_train |> select(all_of(size_vars)), center = TRUE, scale. = TRUE)
+pca_all   <- prcomp(ames_log |> select(all_of(size_vars)), center = TRUE, scale. = TRUE)
+
+tibble(
+  component = paste0("PC", 1:6),
+  var_train_only = (pca_train$sdev^2) / sum(pca_train$sdev^2),
+  var_full_leaked = (pca_all$sdev^2) / sum(pca_all$sdev^2),
+  predictor = size_vars,
+  pc1_loading_train = pca_train$rotation[, 1],
+  pc1_loading_leaked = pca_all$rotation[, 1]
+)
+```
+
+###
+
+Computing PCA before splitting shifts `PC1` variance explained from `0.494` (`ames_train` only) to `0.490` and alters every variable's loading using held-out test homes. Binding preprocessing and parameter estimation into a single workflow ensures every data-driven step is estimated strictly on training data.
+
+### Exercise 3
+
+Replace the code in that chunk so that it defines an ordinary least squares linear regression specification (`lm` engine), bundles it into a workflow with the formula `Sale_Price ~ Longitude + Latitude`, fits that workflow to `ames_train`, and displays its tidied coefficient table (`term`, `estimate`, `std.error`, `statistic`, and `p.value`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it defines an ordinary least squares linear regression specification (lm engine), bundles it into a workflow with the formula Sale_Price ~ Longitude + Latitude, fits that workflow to ames_train, and displays its tidied coefficient table (term, estimate, std.error, statistic, and p.value). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-3-answer
+#| echo: true
+lm_model <- linear_reg() |> set_engine("lm")
+
+lm_wflow <- workflow() |>
+  add_model(lm_model) |>
+  add_formula(Sale_Price ~ Longitude + Latitude)
+
+lm_fit <- fit(lm_wflow, data = ames_train)
+tidy(lm_fit)
+```
+
+###
+
+A workflow always pairs a **parsnip** model specification (`add_model()`) with a preprocessor (`add_formula()`), allowing a single `fit()` call to build the design matrix and estimate slopes of `-2.07` (`SE = 0.129`) for `Longitude` and `2.71` (`SE = 0.180`) for `Latitude`. Home prices in Ames climb steadily moving west (more negative longitude) and north.
+
+### Exercise 4
+
+Replace the code in that chunk so that it predicts `Sale_Price` from your fitted `Longitude + Latitude` workflow on the first five rows of `ames_test`, binding `Sale_Price`, `Longitude`, and `Latitude` to `.pred` and computing each home's `residual` (`Sale_Price - .pred`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it predicts Sale_Price from your fitted Longitude + Latitude workflow on the first five rows of ames_test, binding Sale_Price, Longitude, and Latitude to .pred and computing each home's residual (Sale_Price - .pred). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-4-answer
+#| echo: true
+ames_test |>
+  slice(1:5) |>
+  select(Sale_Price, Longitude, Latitude) |>
+  bind_cols(predict(lm_fit, new_data = ames_test |> slice(1:5))) |>
+  mutate(residual = Sale_Price - .pred)
+```
+
+###
+
+Calling `predict()` on a fitted workflow applies the training preprocessor automatically and returns a tibble with `.pred` in exact row order. Three of the first five test homes fall within `0.009` log10 units (`2%`) of their geographic prediction, whereas the first two miss by `-0.202` and `0.174` because coordinates alone ignore house size and quality.
+
+### Exercise 5
+
+Replace the code in that chunk so that it updates the fitted coordinate workflow's formula to `Sale_Price ~ Longitude` alone, refits that updated workflow on `ames_train`, and compares model-level summary statistics (`r.squared`, `adj.r.squared`, `sigma`, and `AIC`) side by side against the two-coordinate workflow. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it updates the fitted coordinate workflow's formula to Sale_Price ~ Longitude alone, refits that updated workflow on ames_train, and compares model-level summary statistics (r.squared, adj.r.squared, sigma, and AIC) side by side against the two-coordinate workflow. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-5-answer
+#| echo: true
+lm_lon_fit <- lm_fit |>
+  update_formula(Sale_Price ~ Longitude) |>
+  fit(data = ames_train)
+
+bind_rows(
+  glance(lm_fit)     |> mutate(model = "Longitude + Latitude"),
+  glance(lm_lon_fit) |> mutate(model = "Longitude only")
+) |>
+  select(model, r.squared, adj.r.squared, sigma, AIC)
+```
+
+###
+
+Calling `update_formula()` on a fitted workflow immediately clears the previous model fit because the old coefficients are inconsistent with the new preprocessor. Dropping `Latitude` cuts training $R^2$ nearly in half from `0.168` to `0.0882`, raises residual standard error `sigma` from `0.160` to `0.168`, and worsens `AIC` by `213` points (`-1920` to `-1707`).
+
+### Exercise 6
+
+Instead of a formula, workflows can assemble unaltered predictor columns directly using tidy variable selectors. Replace the code in that chunk so that it removes the formula from the coordinate workflow, adds `Sale_Price` as the outcome and all columns ending with `"tude"` as raw predictors, fits the workflow to `ames_train`, and displays the tidied coefficients. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-6
+#| echo: false
+learnr2::question(
+  "Instead of a formula, workflows can assemble unaltered predictor columns directly using tidy variable selectors. Replace the code in that chunk so that it removes the formula from the coordinate workflow, adds Sale_Price as the outcome and all columns ending with \"tude\" as raw predictors, fits the workflow to ames_train, and displays the tidied coefficients. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-6-answer
+#| echo: true
+vars_wflow <- lm_wflow |>
+  remove_formula() |>
+  add_variables(outcomes = Sale_Price, predictors = c(ends_with("tude")))
+
+vars_fit <- fit(vars_wflow, data = ames_train)
+tidy(vars_fit)
+```
+
+###
+
+`add_variables()` uses **[tidyselect](https://tidyselect.r-lib.org/)** helpers to pass `Longitude` and `Latitude` unaltered into a data frame, and quietly strips any outcome column accidentally matched when a user specifies `predictors = everything()`. Because numeric coordinates need no dummy encoding, the slopes (`-2.07` and `2.71`) match `add_formula()` to full precision.
+
+### Exercise 7
+
+When a workflow uses a formula, it adapts factor encoding to the underlying modeling engine. Replace the code in that chunk so that it fits `Sale_Price ~ Neighborhood + Gr_Liv_Area` on `ames_train` under two workflows—ordinary least squares (`lm` engine) and a `100`-tree random forest (`ranger` engine, regression mode, with random seed `502`)—and compares how many predictor columns or non-intercept terms each engine receives alongside its training RMSE. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-7
+#| echo: false
+learnr2::question(
+  "When a workflow uses a formula, it adapts factor encoding to the underlying modeling engine. Replace the code in that chunk so that it fits Sale_Price ~ Neighborhood + Gr_Liv_Area on ames_train under two workflows—ordinary least squares (lm engine) and a 100-tree random forest (ranger engine, regression mode, with random seed 502)—and compares how many predictor columns or non-intercept terms each engine receives alongside its training RMSE. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-7-answer
+#| echo: true
+rf_spec <- rand_forest(trees = 100) |>
+  set_engine("ranger") |>
+  set_mode("regression")
+
+set.seed(502)
+rf_fit <- workflow() |>
+  add_formula(Sale_Price ~ Neighborhood + Gr_Liv_Area) |>
+  add_model(rf_spec) |>
+  fit(data = ames_train)
+
+lm_nb_fit <- workflow() |>
+  add_formula(Sale_Price ~ Neighborhood + Gr_Liv_Area) |>
+  add_model(lm_model) |>
+  fit(data = ames_train)
+
+tibble(
+  engine = c("lm", "ranger"),
+  n_predictors_passed = c(
+    nrow(tidy(lm_nb_fit)) - 1L,
+    extract_fit_engine(rf_fit)$num.independent.variables
+  ),
+  train_rmse = c(
+    rmse_vec(ames_train$Sale_Price, predict(lm_nb_fit, ames_train)$.pred),
+    rmse_vec(ames_train$Sale_Price, predict(rf_fit, ames_train)$.pred)
+  )
+)
+```
+
+###
+
+**workflows** tailors formula preprocessing to each model-and-engine pair: it expands the `28`-level `Neighborhood` factor into `27` indicator columns plus `Gr_Liv_Area` (`28` terms) for `lm` (and does the same for engines like **[xgboost](https://cran.r-project.org/package=xgboost)** that require numeric matrices), while leaving `Neighborhood` as a single native factor column (`2` columns total) for tree-based **ranger**.
+
+### Exercise 8
+
+Base R design matrices cannot parse multilevel random-effects terms like `(Days | Subject)` in `sleepstudy` from **lme4** (`180` reaction-time observations in milliseconds across days `0` to `9` of sleep restriction for `18` lorry drivers). Replace the code in that chunk so that it pairs raw variable selection (`Reaction` as outcome, `Days` and `Subject` as predictors) with a linear mixed-effects specification (`lmer` engine) carrying the model formula `Reaction ~ Days + (Days | Subject)`, fits it to `sleepstudy`, and prints the underlying mixed-model summary. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-8
+#| echo: false
+learnr2::question(
+  "Base R design matrices cannot parse multilevel random-effects terms like (Days | Subject) in sleepstudy from lme4 (180 reaction-time observations in milliseconds across days 0 to 9 of sleep restriction for 18 lorry drivers). Replace the code in that chunk so that it pairs raw variable selection (Reaction as outcome, Days and Subject as predictors) with a linear mixed-effects specification (lmer engine) carrying the model formula Reaction ~ Days + (Days | Subject), fits it to sleepstudy, and prints the underlying mixed-model summary. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-8-answer
+#| echo: true
+multilevel_spec <- linear_reg() |> set_engine("lmer")
+
+multilevel_wflow <- workflow() |>
+  add_variables(outcomes = Reaction, predictors = c(Days, Subject)) |>
+  add_model(multilevel_spec, formula = Reaction ~ Days + (Days | Subject))
+
+multilevel_fit <- fit(multilevel_wflow, data = sleepstudy)
+extract_fit_engine(multilevel_fit)
+```
+
+###
+
+Passing `Reaction`, `Days`, and `Subject` untouched via `add_variables()` while supplying `formula = Reaction ~ Days + (Days | Subject)` inside `add_model()` bypasses `model.matrix()` so **lme4** can parse the random-effects syntax directly. Across the `18` drivers, average reaction time starts at `251.41 ms` and slows by `10.47 ms` per day, with wide between-subject SD in baseline alertness (`24.74 ms`) and daily slowing rate (`5.92 ms/day`).
+
+### Exercise 9
+
+Replace the code in that chunk so that it also fits a pooled ordinary least squares workflow (`Reaction ~ Days`, `lm` engine) to `sleepstudy`, generates subject-specific random-effect predictions (`re.form = NULL`) from the `lmer` workflow, and compares RMSE and $R^2$ across all `180` observations for both workflows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it also fits a pooled ordinary least squares workflow (Reaction ~ Days, lm engine) to sleepstudy, generates subject-specific random-effect predictions (re.form = NULL) from the lmer workflow, and compares RMSE and R^2 across all 180 observations for both workflows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-9-answer
+#| echo: true
+pooled_fit <- workflow() |>
+  add_formula(Reaction ~ Days) |>
+  add_model(lm_model) |>
+  fit(data = sleepstudy)
+
+sleep_preds <- sleepstudy |>
+  mutate(
+    pred_pooled = predict(pooled_fit, new_data = sleepstudy)$.pred,
+    pred_subject = as.numeric(
+      predict(multilevel_fit, new_data = sleepstudy, type = "raw", opts = list(re.form = NULL))
+    )
+  )
+
+tibble(
+  workflow = c("Pooled OLS (lm)", "Subject random-effects (lmer)"),
+  rmse = c(
+    rmse_vec(sleep_preds$Reaction, sleep_preds$pred_pooled),
+    rmse_vec(sleep_preds$Reaction, sleep_preds$pred_subject)
+  ),
+  rsq = c(
+    rsq_vec(sleep_preds$Reaction, sleep_preds$pred_pooled),
+    rsq_vec(sleep_preds$Reaction, sleep_preds$pred_subject)
+  )
+)
+```
+
+###
+
+A single population line captures only `28.6%` of reaction-time variance (`RMSE = 47.4 ms`) because individual drivers vary substantially in both initial alertness and sensitivity to sleep deprivation. Including each subject's random intercept and random slope via `(Days | Subject)` halves RMSE to `23.4 ms` and raises $R^2$ to `0.827`.
+
+### Exercise 10
+
+Replace the code in that chunk so that it plots observed `Reaction` against `Days` faceted across all `18` subjects in `sleepstudy`, overlaying both the pooled `lm` workflow prediction line and the subject-specific `lmer` workflow prediction line in distinct colors. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: building-and-updating-workflows-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots observed Reaction against Days faceted across all 18 subjects in sleepstudy, overlaying both the pooled lm workflow prediction line and the subject-specific lmer workflow prediction line in distinct colors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-10-answer
+#| echo: true
+#| fig-alt: "Eighteen-panel scatter and line plot of reaction time in milliseconds versus days 0 to 9 of sleep deprivation for each subject in sleepstudy, comparing a flat-across-panels pooled OLS line against subject-specific lmer lines. Subject trajectories diverge sharply from the pooled line, from nearly flat or slightly declining near 250 ms in Subject 335 to steep climbs above 450 ms in Subject 308."
+sleep_preds |>
+  pivot_longer(
+    c(pred_pooled, pred_subject),
+    names_to = "workflow",
+    values_to = "predicted"
+  ) |>
+  ggplot(aes(x = Days, y = Reaction)) +
+  geom_point(alpha = 0.6, size = 1.4) +
+  geom_line(aes(y = predicted, color = workflow), linewidth = 0.8) +
+  facet_wrap(~ Subject, ncol = 6)
+```
+
+###
+
+Faceting by `Subject` exposes why the pooled workflow systematically misfits individual drivers: Subject `308` slows at roughly twice the `10.47 ms/day` population slope, whereas Subject `335` stays near `250 ms` across all ten days.
+
+### Exercise 11
+
+Improve the `sleepstudy` workflow comparison plot by ordering subject panels from lowest to highest Day `9` multilevel prediction, using clear legend labels (`"Multilevel lmer workflow"` and `"Pooled OLS workflow"`), readable axis titles with units, a title, a subtitle stating the RMSE drop from `47.4 ms` to `23.4 ms`, and a source caption crediting Belenky et al. (2003), with a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: building-and-updating-workflows-11
+#| echo: false
+learnr2::question(
+  "Improve the sleepstudy workflow comparison plot by ordering subject panels from lowest to highest Day 9 multilevel prediction, using clear legend labels (\"Multilevel lmer workflow\" and \"Pooled OLS workflow\"), readable axis titles with units, a title, a subtitle stating the RMSE drop from 47.4 ms to 23.4 ms, and a source caption crediting Belenky et al. (2003), with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: building-and-updating-workflows-11-answer
+#| echo: true
+#| fig-alt: "Ordered 18-panel grid of reaction time (ms) across 0 to 9 days of sleep restriction sorted from resilient drivers (309, 335 near 230–250 ms on Day 9) to severely impaired drivers (337, 308 exceeding 430 ms). Subject-specific multilevel workflow lines track each panel closely (RMSE = 23.4 ms) compared with the identical pooled OLS workflow line repeated in every panel (RMSE = 47.4 ms)."
+day9_order <- sleep_preds |>
+  filter(Days == 9) |>
+  arrange(pred_subject) |>
+  pull(Subject) |>
+  as.character()
+
+sleep_preds |>
+  mutate(Subject = factor(as.character(Subject), levels = day9_order)) |>
+  pivot_longer(
+    c(pred_pooled, pred_subject),
+    names_to = "workflow",
+    values_to = "predicted"
+  ) |>
+  mutate(
+    workflow = if_else(
+      workflow == "pred_subject",
+      "Multilevel lmer workflow",
+      "Pooled OLS workflow"
+    )
+  ) |>
+  ggplot(aes(x = Days, y = Reaction)) +
+  geom_point(color = "gray35", alpha = 0.7, size = 1.4) +
+  geom_line(aes(y = predicted, color = workflow), linewidth = 0.85) +
+  scale_x_continuous(breaks = c(0, 3, 6, 9)) +
+  facet_wrap(~ Subject, ncol = 6) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Reaction Time Under Sleep Restriction: Pooled vs. Multilevel Workflows",
+    subtitle = "Random intercepts and slopes cut RMSE from 47.4 ms (pooled lm) to 23.4 ms (lmer)",
+    x = "Days of Sleep Restriction (3 Hours Time in Bed per Night)",
+    y = "Mean Reaction Time (ms)",
+    color = "Model Workflow",
+    caption = "Source: Belenky et al. (2003), lme4::sleepstudy (18 subjects, 180 observations)"
+  )
+```
+
+###
+
+Sorting panels by Day `9` fitted reaction time makes the range of human vulnerability immediate—from resilient drivers (`309` and `335` below `250 ms`) to severely slowed drivers (`337` and `308` above `430 ms`)—while keeping special random-effects syntax cleanly encapsulated inside a **workflows** object.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Bundle preprocessors and special formulas in workflows
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: building-and-updating-workflows-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Bundle preprocessors and special formulas in workflows In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c3a91e (HEAD -> main, origin/main) Bundle preprocessors and special formulas in workflows
+41f02b7 Initial commit
+```
+
+###
+
+When an analysis must screen several predictor representations and model families side by side, building separate workflow objects one by one quickly grows tedious—exact motivation for a *workflow set*.
+
+## Workflow sets and final test evaluation
+
+Empirical modeling regularly compares competing feature representations and model families before evaluating a single chosen model on held-out test data. This section crosses multiple Ames location formulas with linear and tree models using **workflowsets**, then evaluates finalized workflows on `ames_split` with **[tune](https://tune.tidymodels.org/)**'s final-split helpers.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that creates a named list of four Ames location formulas—`longitude` (`Sale_Price ~ Longitude`), `latitude` (`Sale_Price ~ Latitude`), `coords` (`Sale_Price ~ Longitude + Latitude`), and `neighborhood` (`Sale_Price ~ Neighborhood`)—combines them with the ordinary least squares specification (`lm`) into a workflow set named `location_models`, and prints `location_models`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that creates a named list of four Ames location formulas—longitude (Sale_Price ~ Longitude), latitude (Sale_Price ~ Latitude), coords (Sale_Price ~ Longitude + Latitude), and neighborhood (Sale_Price ~ Neighborhood)—combines them with the ordinary least squares specification (lm) into a workflow set named location_models, and prints location_models. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-1-answer
+#| echo: true
+location <- list(
+  longitude = Sale_Price ~ Longitude,
+  latitude = Sale_Price ~ Latitude,
+  coords = Sale_Price ~ Longitude + Latitude,
+  neighborhood = Sale_Price ~ Neighborhood
+)
+
+location_models <- workflow_set(preproc = location, models = list(lm = lm_model))
+location_models
+```
+
+###
+
+`workflow_set()` crosses every entry in `preproc` with every specification in `models`, assigning descriptive `wflow_id` labels (`longitude_lm` through `neighborhood_lm`), storing each workflow inside `info`, and reserving `option` and `result` for resampling outputs.
+
+### Exercise 2
+
+Replace the code in that chunk so that it inspects the `"coords_lm"` workflow specification from `location_models`, fits all four workflows in `location_models` to `ames_train` into a new list-column named `fit`, and displays the tidied coefficients of `"coords_lm"` from `fit`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it inspects the \"coords_lm\" workflow specification from location_models, fits all four workflows in location_models to ames_train into a new list-column named fit, and displays the tidied coefficients of \"coords_lm\" from fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-2-answer
+#| echo: true
+extract_workflow(location_models, id = "coords_lm")
+
+location_models <- location_models |>
+  mutate(fit = map(info, \(x) fit(x$workflow[[1]], data = ames_train)))
+
+tidy(location_models$fit[[3]])
+```
+
+###
+
+`extract_workflow()` retrieves any candidate workflow by `wflow_id` (`"coords_lm"`) to verify its formula and engine, while mapping `fit()` across `info` estimates all four candidate models in one step.
+
+### Exercise 3
+
+Replace the code in that chunk so that it extracts model-level fit statistics (`r.squared`, `adj.r.squared`, `sigma`, `AIC`, and degrees of freedom `df`) from all four fitted workflows in `location_models` and ranks them from highest to lowest `r.squared`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it extracts model-level fit statistics (r.squared, adj.r.squared, sigma, AIC, and degrees of freedom df) from all four fitted workflows in location_models and ranks them from highest to lowest r.squared. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-3-answer
+#| echo: true
+location_models |>
+  mutate(gl = map(fit, glance)) |>
+  unnest(gl) |>
+  select(wflow_id, r.squared, adj.r.squared, sigma, AIC, df) |>
+  arrange(desc(r.squared))
+```
+
+###
+
+Categorical `Neighborhood` boundaries (`df = 27`) explain `58.8%` of log10 price variance (`sigma = 0.114`, `AIC = -3514`), more than tripling the `16.8%` explained by a linear plane in `Longitude + Latitude` (`coords_lm`) because neighborhood value in Ames changes sharply across school zones and subdivisions rather than monotonically across space.
+
+### Exercise 4
+
+Workflow sets scale effortlessly across multiple model families. Replace the code in that chunk so that it adds a fifth formula `loc_size` (`Sale_Price` on `Neighborhood`, `Longitude`, `Latitude`, the base-10 logarithm of `Gr_Liv_Area`, and `Year_Built`) and crosses all five formulas with both ordinary least squares (`lm` engine) and a regression decision tree (`rpart` engine), fitting all `10` workflows on `ames_train` and ranking them from lowest to highest training RMSE alongside training $R^2$. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-4
+#| echo: false
+learnr2::question(
+  "Workflow sets scale effortlessly across multiple model families. Replace the code in that chunk so that it adds a fifth formula loc_size (Sale_Price on Neighborhood, Longitude, Latitude, the base-10 logarithm of Gr_Liv_Area, and Year_Built) and crosses all five formulas with both ordinary least squares (lm engine) and a regression decision tree (rpart engine), fitting all 10 workflows on ames_train and ranking them from lowest to highest training RMSE alongside training R^2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-4-answer
+#| echo: true
+location_ext <- c(
+  location,
+  list(
+    loc_size = Sale_Price ~ Neighborhood + Longitude + Latitude +
+      log10(Gr_Liv_Area) + Year_Built
+  )
+)
+
+tree_spec <- decision_tree() |>
+  set_engine("rpart") |>
+  set_mode("regression")
+
+workflow_set(
+  preproc = location_ext,
+  models = list(lm = lm_model, tree = tree_spec)
+) |>
+  mutate(
+    fit = map(info, \(x) fit(x$workflow[[1]], data = ames_train)),
+    train_rmse = map_dbl(fit, \(f) rmse_vec(ames_train$Sale_Price, predict(f, ames_train)$.pred)),
+    train_rsq = map_dbl(fit, \(f) rsq_vec(ames_train$Sale_Price, predict(f, ames_train)$.pred))
+  ) |>
+  select(wflow_id, train_rmse, train_rsq) |>
+  arrange(train_rmse)
+```
+
+###
+
+Notice how predictor representation interacts with model form: on raw coordinates alone, axis-aligned spatial splits in `coords_tree` ($R^2 = 0.557$, `RMSE = 0.117`) jump `39` percentage points ahead of `coords_lm` ($R^2 = 0.168$), nearly matching `neighborhood_lm` (`0.588`). Once continuous living area and build year enter, `loc_size_lm` leads all ten candidates (`RMSE = 0.0817`, $R^2 = 0.784$).
+
+### Exercise 5
+
+After model exploration concludes, a finalized workflow is fit to the full training set and evaluated once on the held-out testing set using the split object. Replace the code in that chunk so that it runs a final split evaluation on `ames_split` for the raw-variables coordinate linear workflow (`Sale_Price` on `Longitude` and `Latitude`) and collects its test-set performance metrics. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-5
+#| echo: false
+learnr2::question(
+  "After model exploration concludes, a finalized workflow is fit to the full training set and evaluated once on the held-out testing set using the split object. Replace the code in that chunk so that it runs a final split evaluation on ames_split for the raw-variables coordinate linear workflow (Sale_Price on Longitude and Latitude) and collects its test-set performance metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-5-answer
+#| echo: true
+final_coords_res <- last_fit(vars_wflow, ames_split)
+collect_metrics(final_coords_res)
+```
+
+###
+
+`last_fit()` accepts the `ames_split` object rather than a data frame, training on all `2,342` training homes and evaluating strictly on the `588` testing homes (`RMSE = 0.164`, $R^2 = 0.189$).
+
+### Exercise 6
+
+Replace the code in that chunk so that it collects the test-set predictions from `final_coords_res` and displays the first five test homes alongside `.pred`, `Sale_Price`, `.row`, and the absolute log10 prediction error between `Sale_Price` and `.pred`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it collects the test-set predictions from final_coords_res and displays the first five test homes alongside .pred, Sale_Price, .row, and the absolute log10 prediction error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-6-answer
+#| echo: true
+collect_predictions(final_coords_res) |>
+  slice(1:5) |>
+  select(.row, Sale_Price, .pred) |>
+  mutate(abs_log10_error = abs(Sale_Price - .pred))
+```
+
+###
+
+`collect_predictions()` records each test observation's `.row` index from the original `2,930`-row dataset (`rows 2, 4, 5, 8, and 10`), while `extract_workflow(final_coords_res)` can retrieve the trained `.workflow` object whenever you are ready to predict on future homes.
+
+### Exercise 7
+
+Replace the code in that chunk so that it also runs a final split evaluation on `ames_split` for the `loc_size` linear workflow (`Neighborhood`, `Longitude`, `Latitude`, base-10 logarithm of `Gr_Liv_Area`, and `Year_Built`) and displays a side-by-side table of test-set `rmse` and `rsq` for `"Coordinates only"` versus `"Location + size + age"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it also runs a final split evaluation on ames_split for the loc_size linear workflow (Neighborhood, Longitude, Latitude, base-10 logarithm of Gr_Liv_Area, and Year_Built) and displays a side-by-side table of test-set rmse and rsq for \"Coordinates only\" versus \"Location + size + age\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-7-answer
+#| echo: true
+best_loc_wflow <- workflow() |>
+  add_formula(
+    Sale_Price ~ Neighborhood + Longitude + Latitude +
+      log10(Gr_Liv_Area) + Year_Built
+  ) |>
+  add_model(lm_model)
+
+final_best_res <- last_fit(best_loc_wflow, ames_split)
+
+bind_rows(
+  collect_metrics(final_coords_res) |> mutate(workflow = "Coordinates only"),
+  collect_metrics(final_best_res)   |> mutate(workflow = "Location + size + age")
+) |>
+  select(workflow, .metric, .estimate) |>
+  pivot_wider(names_from = .metric, values_from = .estimate)
+```
+
+###
+
+On the `588` held-out test homes, upgrading from raw coordinates to neighborhood, living area, and build year slashes test RMSE from `0.164` to `0.0797` and boosts out-of-sample $R^2$ more than fourfold from `0.189` to `0.808`.
+
+### Exercise 8
+
+Errors in log10 units are much easier to judge after converting back to US dollars ($10^y$). Replace the code in that chunk so that it collects the `588` test predictions from both final split results, transforms observed `Sale_Price` and `.pred` back to dollars (`10^x`), and summarizes each workflow's median absolute dollar error, mean absolute percentage error (`mape`), and proportion of test sales predicted within `20%` of actual price. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-8
+#| echo: false
+learnr2::question(
+  "Errors in log10 units are much easier to judge after converting back to US dollars (10^y). Replace the code in that chunk so that it collects the 588 test predictions from both final split results, transforms observed Sale_Price and .pred back to dollars (10^x), and summarizes each workflow's median absolute dollar error, mean absolute percentage error (mape), and proportion of test sales predicted within 20% of actual price. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-8-answer
+#| echo: true
+bind_rows(
+  collect_predictions(final_coords_res) |> mutate(workflow = "Coordinates only"),
+  collect_predictions(final_best_res)   |> mutate(workflow = "Location + size + age")
+) |>
+  mutate(
+    price_usd = 10^Sale_Price,
+    pred_usd = 10^.pred,
+    abs_err_usd = abs(price_usd - pred_usd),
+    pct_err = abs_err_usd / price_usd
+  ) |>
+  group_by(workflow) |>
+  summarize(
+    median_abs_err_usd = median(abs_err_usd),
+    mape = mean(pct_err),
+    within_20pct = mean(pct_err <= 0.20)
+  )
+```
+
+###
+
+Back on the dollar scale, `"Location + size + age"` cuts median test miss from `\$36,433` to `\$16,200`, lowers mean percentage error from `30.4%` to `14.1%`, and lifts the share of test homes predicted within `20%` of sale price from `45.1%` to `77.4%`.
+
+### Exercise 9
+
+Replace the code in that chunk so that it links the test predictions of `final_best_res` back to their `Neighborhood` in `ames_log` via `.row` and summarizes test count `n`, mean observed dollar price, mean predicted dollar price, and log10 RMSE across the eight largest test neighborhoods. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it links the test predictions of final_best_res back to their Neighborhood in ames_log via .row and summarizes test count n, mean observed dollar price, mean predicted dollar price, and log10 RMSE across the eight largest test neighborhoods. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-9-answer
+#| echo: true
+collect_predictions(final_best_res) |>
+  mutate(Neighborhood = ames_log$Neighborhood[.row]) |>
+  group_by(Neighborhood) |>
+  summarize(
+    n = n(),
+    mean_obs_usd = mean(10^Sale_Price),
+    mean_pred_usd = mean(10^.pred),
+    rmse_log10 = rmse_vec(Sale_Price, .pred)
+  ) |>
+  slice_max(n, n = 8)
+```
+
+###
+
+Notice that `.row` indexes the full `ames_log` dataset (`1` to `2,930`) rather than `ames_test`. Mean predicted prices align closely from `Old_Town` (`\$119,127` observed vs `\$113,166` predicted) up to `Northridge_Heights` (`\$325,384` vs `\$319,011`), while log10 RMSE is half as wide in uniform newer `Gilbert` (`0.0443`) as in older, varied `Edwards` (`0.0922`) and `Old_Town` (`0.0913`).
+
+### Exercise 10
+
+Replace the code in that chunk so that it plots observed `Sale_Price` against test-set predicted `.pred` faceted side by side for `"Coordinates only"` and `"Location + size + age"`, with translucent points and a dashed 45-degree parity line (`slope = 1`, `intercept = 0`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots observed Sale_Price against test-set predicted .pred faceted side by side for \"Coordinates only\" and \"Location + size + age\", with translucent points and a dashed 45-degree parity line (slope = 1, intercept = 0). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-10-answer
+#| echo: true
+#| fig-alt: "Two-panel scatter plot of observed versus predicted log10 sale price for 588 Ames test homes with a dashed 1:1 parity line. Predictions in the Coordinates only panel compress between 5.05 and 5.35 while observed values span 4.55 to 5.88, whereas the Location + size + age panel aligns tightly along the 45-degree diagonal."
+bind_rows(
+  collect_predictions(final_coords_res) |> mutate(workflow = "Coordinates only"),
+  collect_predictions(final_best_res)   |> mutate(workflow = "Location + size + age")
+) |>
+  ggplot(aes(x = .pred, y = Sale_Price)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray40") +
+  geom_point(alpha = 0.35, size = 1.5) +
+  facet_wrap(~ workflow)
+```
+
+###
+
+In `"Coordinates only"`, predictions compress into a narrow horizontal range (`5.05` to `5.35`) that misses both starter bungalows below `4.8` and luxury homes above `5.6`, whereas `"Location + size + age"` tracks the 1:1 line cleanly from bottom to top.
+
+### Exercise 11
+
+Improve the faceted test-set evaluation plot by displaying both axes in US dollars on base-10 logarithmic scales with currency labels, labeling each facet with its test $R^2$ and median dollar error, using equal aspect scaling, and adding a title, a subtitle stating the jump in test $R^2$ from `0.189` to `0.808`, clear axis titles, and a source caption naming `ames` (`588` held-out test homes), with a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-11
+#| echo: false
+learnr2::question(
+  "Improve the faceted test-set evaluation plot by displaying both axes in US dollars on base-10 logarithmic scales with currency labels, labeling each facet with its test R^2 and median dollar error, using equal aspect scaling, and adding a title, a subtitle stating the jump in test R^2 from 0.189 to 0.808, clear axis titles, and a source caption naming ames (588 held-out test homes), with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: workflow-sets-and-final-test-evaluation-11-answer
+#| echo: true
+#| fig-alt: "Two-panel log-dollar scatter plot of observed versus predicted sale prices across 588 held-out Ames test homes with a dashed 1:1 line and equal aspect ratio. Coordinates only clusters between $110k and $225k (test R^2 = 0.189, median error $36.4k), whereas Location + size + age tracks actual prices from $50k past $600k (test R^2 = 0.808, median error $16.2k)."
+bind_rows(
+  collect_predictions(final_coords_res) |>
+    mutate(workflow = "Coordinates only (R^2 = 0.189, median error $36.4k)"),
+  collect_predictions(final_best_res) |>
+    mutate(workflow = "Location + size + age (R^2 = 0.808, median error $16.2k)")
+) |>
+  mutate(
+    price_usd = 10^Sale_Price,
+    pred_usd = 10^.pred
+  ) |>
+  ggplot(aes(x = pred_usd, y = price_usd)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "firebrick", linewidth = 0.7) +
+  geom_point(alpha = 0.35, size = 1.5, color = "steelblue4") +
+  scale_x_log10(labels = scales::label_dollar()) +
+  scale_y_log10(labels = scales::label_dollar()) +
+  coord_equal() +
+  facet_wrap(~ workflow) +
+  theme_minimal() +
+  labs(
+    title = "Held-Out Ames Sale Prices vs. Final Workflow Predictions",
+    subtitle = "Adding neighborhood, living area, and build year lifts test R^2 from 0.189 to 0.808",
+    x = "Predicted Sale Price",
+    y = "Observed Sale Price",
+    caption = "Source: De Cock (2011), modeldata::ames (588 held-out test sales via tune::last_fit)"
+  )
+```
+
+###
+
+Plotting `last_fit()` predictions on currency-labeled log axes with `coord_equal()` makes multiplicative error symmetry visual: an identical vertical distance above or below the dashed parity line represents the same percentage miss at `\$80,000` as at `\$400,000`.
+
+## Summary
+
+This tutorial covered [Chapter 7: A Model Workflow](https://www.tmwr.org/workflows.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to bundle preprocessing steps and model specifications into a unified **workflows** object, pass raw variables and random-effects formulas cleanly to specialized engines, compare candidate predictor sets with **workflowsets**, and evaluate a finalized workflow on held-out test data.
+
+For the mixed-effects specification syntax used by **lme4** and **multilevelmod**, read Bates, Mächler, Bolker, and Walker's 2015 *Journal of Statistical Software* article "[Fitting Linear Mixed-Effects Models Using lme4](https://www.jstatsoft.org/article/view/v067i01)". To explore how preprocessing roles, feature-engineering **[recipes](https://recipes.tidymodels.org/)**, and resampling integrate with workflows, consult the official [Tidymodels Get Started](https://www.tidymodels.org/start/) guides.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/model-workflow/blob/main/analysis.qmd`.
+
+###
+
+Your finished report pairs a longitudinal mixed-effects workflow on `sleepstudy` with a ten-candidate workflow-set screen and held-out test evaluation on `ames`.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/model-workflow/`.
+
+###
+
+Encapsulating preprocessing and estimation inside a workflow prepares you for feature-engineering recipes, cross-validated resampling, and hyperparameter tuning without risking data leakage.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "model-workflow")
+```

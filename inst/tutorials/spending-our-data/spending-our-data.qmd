@@ -1,0 +1,1356 @@
+---
+title: "Spending our Data"
+subtitle: "Allocating finite data budgets across training, validation, and test sets with simple, stratified, time-based, and grouped splits."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 5
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(tidymodels)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 5: Spending our Data](https://www.tmwr.org/splitting.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to budget a finite pool of data across training, validation, and test sets, preserve skewed outcome distributions and rare classes with stratified sampling, and prevent information leakage in time-ordered and multilevel datasets.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `spending-our-data`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Spending our Data"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named spending-our-data. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Spending our Data\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Every modeling project begins with a finite data budget that must cover parameter estimation, feature engineering, model tuning, and final performance assessment. Reusing the same observations across all of these tasks compounds methodological errors and produces overly optimistic accuracy estimates.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)** and **[tidymodels](https://www.tidymodels.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse and tidymodels, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(tidymodels)
+```
+
+###
+
+Loading **tidymodels** attaches **[rsample](https://rsample.tidymodels.org/)** for data splitting, **[modeldata](https://modeldata.tidymodels.org/)** for example datasets including `ames`, `cells`, and `Chicago`, **[parsnip](https://parsnip.tidymodels.org/)** for model specification, **[yardstick](https://yardstick.tidymodels.org/)** for evaluation metrics, **[broom](https://broom.tidymodels.org/)** for tidying statistical objects, and **[scales](https://scales.r-lib.org/)** for axis formatting.
+
+## Training, Testing, and Stratified Splits
+
+Empirical validation splits an initial pool of observations into a *training set*—the modeling sandbox where features are engineered and parameters are estimated—and a *test set* held in reserve as the single final arbiter of model efficacy. This section uses `ames` and `cells` from **modeldata** to compare simple random sampling against stratified sampling for right-skewed numeric outcomes and imbalanced classes.
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that transforms `Sale_Price` in `ames` to its base-10 logarithm, creates an 80/20 simple random split with random seed `501`, extracts the training and test data frames, and summarizes row count `n`, mean, standard deviation, median, and maximum of log-10 `Sale_Price` across `"Full data"`, `"Training (80%)"`, and `"Testing (20%)"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that transforms Sale_Price in ames to its base-10 logarithm, creates an 80/20 simple random split with random seed 501, extracts the training and test data frames, and summarizes row count n, mean, standard deviation, median, and maximum of log-10 Sale_Price across \"Full data\", \"Training (80%)\", and \"Testing (20%)\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-1-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(501)
+ames_split <- initial_split(ames_log, prop = 0.80)
+ames_train <- training(ames_split)
+ames_test <- testing(ames_split)
+
+bind_rows(
+  ames_log |> mutate(subset = "Full data"),
+  ames_train |> mutate(subset = "Training (80%)"),
+  ames_test |> mutate(subset = "Testing (20%)")
+) |>
+  summarize(
+    n = n(),
+    mean_log_price = mean(Sale_Price),
+    sd_log_price = sd(Sale_Price),
+    median_log_price = median(Sale_Price),
+    max_log_price = max(Sale_Price),
+    .by = subset
+  )
+```
+
+###
+
+The `rsplit` object `ames_split` stores only row indices rather than duplicating the data in memory, partitioning the `2,930` Ames properties into `2,344` training rows and `586` testing rows whose overall log-10 means (`5.22` vs. `5.23`) and standard deviations (`0.179` vs. `0.168`) differ slightly by chance.
+
+### Exercise 2
+
+Because `ames` home prices are right-skewed even before transformation, simple random sampling can unevenly allocate expensive upper-tail properties. Replace the code in that chunk so that, using the same base-10 log `ames` data and 80/20 split with random seed `501`, it counts and computes the proportion of homes above \$300,000 (`over_300k` and `prop_over_300k`) and above \$450,000 (`over_450k` and `prop_over_450k`) in `"Full data"`, `"Training (80%)"`, and `"Testing (20%)"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-2
+#| echo: false
+learnr2::question(
+  "Because ames home prices are right-skewed even before transformation, simple random sampling can unevenly allocate expensive upper-tail properties. Replace the code in that chunk so that, using the same base-10 log ames data and 80/20 split with random seed 501, it counts and computes the proportion of homes above $300,000 (over_300k and prop_over_300k) and above $450,000 (over_450k and prop_over_450k) in \"Full data\", \"Training (80%)\", and \"Testing (20%)\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-2-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(501)
+ames_split <- initial_split(ames_log, prop = 0.80)
+
+bind_rows(
+  ames_log |> mutate(subset = "Full data"),
+  training(ames_split) |> mutate(subset = "Training (80%)"),
+  testing(ames_split) |> mutate(subset = "Testing (20%)")
+) |>
+  summarize(
+    n = n(),
+    over_300k = sum(Sale_Price > log10(300000)),
+    prop_over_300k = mean(Sale_Price > log10(300000)),
+    over_450k = sum(Sale_Price > log10(450000)),
+    prop_over_450k = mean(Sale_Price > log10(450000)),
+    .by = subset
+  )
+```
+
+###
+
+Only `230` of the `2,930` Ames homes (`7.85%`) sold for more than \$300,000 and just `32` (`1.09%`) exceeded \$450,000. When upper-tail observations are scarce, an unlucky random draw can starve the training set of high-priced examples and degrade predictions on luxury properties.
+
+### Exercise 3
+
+For continuous regression outcomes, **rsample** implements stratified splitting by binning the outcome into four quartiles and sampling separately inside each bin. Replace the code in that chunk so that it computes the 25th, 50th, and 75th percentiles of base-10 log `Sale_Price` in `ames` alongside their untransformed dollar equivalents (`10^log10_price`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-3
+#| echo: false
+learnr2::question(
+  "For continuous regression outcomes, rsample implements stratified splitting by binning the outcome into four quartiles and sampling separately inside each bin. Replace the code in that chunk so that it computes the 25th, 50th, and 75th percentiles of base-10 log Sale_Price in ames alongside their untransformed dollar equivalents (10^log10_price). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-3-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+q_vals <- quantile(ames_log$Sale_Price, probs = c(0.25, 0.50, 0.75))
+
+tibble(
+  quartile = c("25th percentile (Q1)", "50th percentile (Median)", "75th percentile (Q3)"),
+  prob = c(0.25, 0.50, 0.75),
+  log10_price = unname(q_vals),
+  dollar_price = 10^unname(q_vals)
+)
+```
+
+###
+
+The three quartile cutoffs sit at `5.11` (\$129,500), `5.20` (\$160,000), and `5.33` (\$213,500), whereas the maximum reaches `5.88` (\$755,000). Because the top quartile spans more than \$540,000 of price range compared with roughly \$30,500 in the second quartile, matching all four quartiles keeps both sets anchored across the entire distribution.
+
+### Exercise 4
+
+Compare quartile balance in the test set between simple random splitting (random seed `501`) and `Sale_Price`-stratified splitting (random seed `502`). Replace the code in that chunk so that it bins `Sale_Price` at the overall `ames` quartile boundaries into `"Q1"`, `"Q2"`, `"Q3"`, and `"Q4"` and computes `n_test` and `prop_of_test` within each quartile for both test sets. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-4
+#| echo: false
+learnr2::question(
+  "Compare quartile balance in the test set between simple random splitting (random seed 501) and Sale_Price-stratified splitting (random seed 502). Replace the code in that chunk so that it bins Sale_Price at the overall ames quartile boundaries into \"Q1\", \"Q2\", \"Q3\", and \"Q4\" and computes n_test and prop_of_test within each quartile for both test sets. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-4-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+q_breaks <- quantile(ames_log$Sale_Price, probs = c(0, 0.25, 0.50, 0.75, 1))
+
+set.seed(501)
+sp_simple <- initial_split(ames_log, prop = 0.80)
+
+set.seed(502)
+sp_strata <- initial_split(ames_log, prop = 0.80, strata = Sale_Price)
+
+bind_rows(
+  testing(sp_simple) |> mutate(method = "Simple random (seed 501)"),
+  testing(sp_strata) |> mutate(method = "Stratified (seed 502)")
+) |>
+  mutate(
+    price_quartile = cut(
+      Sale_Price,
+      breaks = q_breaks,
+      include.lowest = TRUE,
+      labels = c("Q1", "Q2", "Q3", "Q4")
+    )
+  ) |>
+  count(method, price_quartile, name = "n_test") |>
+  mutate(prop_of_test = n_test / sum(n_test), .by = method)
+```
+
+###
+
+Under simple random sampling with seed `501`, the bottom quartile is underrepresented in the test set at `22.4%` (`131` homes) while `Q3` swells to `26.5%` (`155` homes). Stratified splitting with seed `502` locks every quartile to `146`–`148` test homes (`24.8%` to `25.2%` of the test set).
+
+### Exercise 5
+
+Measure how much sampling variability stratified splitting removes across repeated draws. Replace the code in that chunk so that, with random seed `503`, it generates `50` unstratified and `50` `Sale_Price`-stratified 80/20 splits of base-10 log `ames`, records the proportion of each test set falling strictly above the overall 75th percentile (`q75`), and summarizes the mean, standard deviation, minimum, and maximum of that `Q4` test proportion by method. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-5
+#| echo: false
+learnr2::question(
+  "Measure how much sampling variability stratified splitting removes across repeated draws. Replace the code in that chunk so that, with random seed 503, it generates 50 unstratified and 50 Sale_Price-stratified 80/20 splits of base-10 log ames, records the proportion of each test set falling strictly above the overall 75th percentile (q75), and summarizes the mean, standard deviation, minimum, and maximum of that Q4 test proportion by method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-5-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+q75 <- quantile(ames_log$Sale_Price, 0.75)
+
+set.seed(503)
+map(1:50, function(i) {
+  s_un <- initial_split(ames_log, prop = 0.80)
+  s_st <- initial_split(ames_log, prop = 0.80, strata = Sale_Price)
+  tibble(
+    Unstratified = mean(testing(s_un)$Sale_Price > q75),
+    Stratified = mean(testing(s_st)$Sale_Price > q75)
+  )
+}) |>
+  list_rbind() |>
+  pivot_longer(everything(), names_to = "method", values_to = "q4_test_prop") |>
+  summarize(
+    mean_prop = mean(q4_test_prop),
+    sd_prop = sd(q4_test_prop),
+    min_prop = min(q4_test_prop),
+    max_prop = max(q4_test_prop),
+    .by = method
+  )
+```
+
+###
+
+Across `50` unstratified splits, the top-quartile share of the test set swings from `22.4%` to `29.9%` (`SD = 0.0165`), whereas stratified sampling holds that top-quartile share at exactly `25.0%` (`SD = 0`) on every draw. As Kuhn and Silge note, there is very little downside to using stratified sampling.
+
+### Exercise 6
+
+Stratified splitting is equally important in classification problems when one outcome class occurs less frequently than another. Turn to `cells` from **modeldata** (`2,019` cell segmentation images labeled `"PS"` for poorly segmented or `"WS"` for well segmented), and replace the code in that chunk so that, using random seed `504` for each split, it compares row count `n`, well-segmented count `n_ws`, and well-segmented proportion `prop_ws` across `"Full cells"`, an `"Unstratified test"` 80/20 split, and a `class`-`"Stratified test"` 80/20 split. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-6
+#| echo: false
+learnr2::question(
+  "Stratified splitting is equally important in classification problems when one outcome class occurs less frequently than another. Turn to cells from modeldata (2,019 cell segmentation images labeled \"PS\" for poorly segmented or \"WS\" for well segmented), and replace the code in that chunk so that, using random seed 504 for each split, it compares row count n, well-segmented count n_ws, and well-segmented proportion prop_ws across \"Full cells\", an \"Unstratified test\" 80/20 split, and a class-\"Stratified test\" 80/20 split. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-6-answer
+#| echo: true
+set.seed(504)
+cells_un <- initial_split(cells, prop = 0.80)
+
+set.seed(504)
+cells_st <- initial_split(cells, prop = 0.80, strata = class)
+
+bind_rows(
+  cells |> mutate(split = "Full cells"),
+  testing(cells_un) |> mutate(split = "Unstratified test"),
+  testing(cells_st) |> mutate(split = "Stratified test")
+) |>
+  summarize(
+    n = n(),
+    n_ws = sum(class == "WS"),
+    prop_ws = mean(class == "WS"),
+    .by = split
+  )
+```
+
+###
+
+In `cells`, `"WS"` accounts for `719` of `2,019` images (`35.6%`). Conducting the 80/20 split within each `class` level matches the `35.6%` prevalence (`144` of `404` test images) rather than drifting to `36.1%` (`146` of `404`) under simple random sampling.
+
+### Exercise 7
+
+See what happens when class imbalance is severe in a smaller sample. Replace the code in that chunk so that, with random seed `505`, it draws a 250-cell dataset containing `225` `"PS"` cells and `25` `"WS"` cells (`10%` minority prevalence), runs `50` unstratified and `50` `class`-stratified 80/20 splits, and summarizes the mean, standard deviation, minimum, and maximum `"WS"` proportion in the 50-row test sets. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-7
+#| echo: false
+learnr2::question(
+  "See what happens when class imbalance is severe in a smaller sample. Replace the code in that chunk so that, with random seed 505, it draws a 250-cell dataset containing 225 \"PS\" cells and 25 \"WS\" cells (10% minority prevalence), runs 50 unstratified and 50 class-stratified 80/20 splits, and summarizes the mean, standard deviation, minimum, and maximum \"WS\" proportion in the 50-row test sets. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-7-answer
+#| echo: true
+set.seed(505)
+cells_rare <- bind_rows(
+  cells |> filter(class == "PS") |> slice_sample(n = 225),
+  cells |> filter(class == "WS") |> slice_sample(n = 25)
+)
+
+map(1:50, function(i) {
+  u <- initial_split(cells_rare, prop = 0.80)
+  s <- initial_split(cells_rare, prop = 0.80, strata = class)
+  tibble(
+    Unstratified = mean(testing(u)$class == "WS"),
+    Stratified = mean(testing(s)$class == "WS")
+  )
+}) |>
+  list_rbind() |>
+  pivot_longer(everything(), names_to = "method", values_to = "ws_test_prop") |>
+  summarize(
+    mean_ws = mean(ws_test_prop),
+    sd_ws = sd(ws_test_prop),
+    min_ws = min(ws_test_prop),
+    max_ws = max(ws_test_prop),
+    .by = method
+  )
+```
+
+###
+
+Without stratification, the 50-cell test set receives anywhere from `2.0%` (`1` positive case) to `18.0%` (`9` positive cases) of the rare `"WS"` class, making sensitivity or ROC estimates noisy and unreliable. Stratified splitting places exactly `5` `"WS"` cells (`10.0%`) into every test set and `20` into every training set.
+
+### Exercise 8
+
+Return to the chapter's canonical `ames` setup—base-10 log `Sale_Price` split 80/20 stratified on `Sale_Price` with random seed `502`—and replace the code in that chunk so that it summarizes row count `n`, minimum, 25th percentile `q25`, median, 75th percentile `q75`, maximum, and interquartile range `iqr` for `"Training"` and `"Testing"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-8
+#| echo: false
+learnr2::question(
+  "Return to the chapter's canonical ames setup—base-10 log Sale_Price split 80/20 stratified on Sale_Price with random seed 502—and replace the code in that chunk so that it summarizes row count n, minimum, 25th percentile q25, median, 75th percentile q75, maximum, and interquartile range iqr for \"Training\" and \"Testing\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-8-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_split <- initial_split(ames_log, prop = 0.80, strata = Sale_Price)
+
+bind_rows(
+  training(ames_split) |> mutate(partition = "Training"),
+  testing(ames_split) |> mutate(partition = "Testing")
+) |>
+  summarize(
+    n = n(),
+    min = min(Sale_Price),
+    q25 = quantile(Sale_Price, 0.25),
+    median = median(Sale_Price),
+    q75 = quantile(Sale_Price, 0.75),
+    max = max(Sale_Price),
+    iqr = IQR(Sale_Price),
+    .by = partition
+  )
+```
+
+###
+
+Rounding the 80/20 allocation separately inside each of the four quartiles produces `2,342` training rows and `588` testing rows (rather than `2,344` and `586` from unstratified splitting), with identical `q25` (`5.11`), `q75` (`5.33`), and `iqr` (`0.217`) across both partitions.
+
+### Exercise 9
+
+Reproduce Figure 5.1 of the chapter: replace the code in that chunk so that it plots the kernel density curve of base-10 log `Sale_Price` in `ames` with dashed vertical line segments marking the 25th, 50th, and 75th percentiles from `0` up to the height of the density curve. Label the x-axis `"Sale Price (log-10 USD)"` and omit the y-axis title. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: training-testing-and-stratified-splits-9
+#| echo: false
+learnr2::question(
+  "Reproduce Figure 5.1 of the chapter: replace the code in that chunk so that it plots the kernel density curve of base-10 log Sale_Price in ames with dashed vertical line segments marking the 25th, 50th, and 75th percentiles from 0 up to the height of the density curve. Label the x-axis \"Sale Price (log-10 USD)\" and omit the y-axis title. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-9-answer
+#| echo: true
+#| fig-alt: "Kernel density curve of Ames home sale prices in log-10 USD ranging from roughly 4.1 to 5.9, divided into four equal-area regions by dashed vertical quartile segments at 5.11, 5.20, and 5.33. The distribution peaks sharply near 5.18 with a narrower central core and wider outer tails."
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+sale_dens <- density(ames_log$Sale_Price, n = 1024) |>
+  tidy()
+
+quartiles <- tibble(
+  prob = c(0.25, 0.50, 0.75),
+  value = unname(quantile(ames_log$Sale_Price, probs = c(0.25, 0.50, 0.75)))
+) |>
+  mutate(y = approx(sale_dens$x, sale_dens$y, xout = value)$y)
+
+ggplot(ames_log, aes(x = Sale_Price)) +
+  geom_line(stat = "density") +
+  geom_segment(
+    data = quartiles,
+    aes(x = value, xend = value, y = 0, yend = y),
+    linetype = "dashed"
+  ) +
+  labs(x = "Sale Price (log-10 USD)", y = NULL)
+```
+
+###
+
+Each region between the dashed quartile lines contains `25%` of the `2,930` properties, so conducting an 80/20 draw within each of the four regions guarantees balanced coverage of inexpensive, mid-market, and upper-tier homes.
+
+### Exercise 10
+
+Overlay the kernel density curves of log-10 `Sale_Price` for the stratified training set (`2,342` homes) and test set (`588` homes) from random seed `502`, keeping dashed vertical reference lines at the three overall quartiles. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: training-testing-and-stratified-splits-10
+#| echo: false
+learnr2::question(
+  "Overlay the kernel density curves of log-10 Sale_Price for the stratified training set (2,342 homes) and test set (588 homes) from random seed 502, keeping dashed vertical reference lines at the three overall quartiles. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-10-answer
+#| echo: true
+#| fig-alt: "Overlaid kernel density curves of log-10 Sale_Price for the 2,342-home training partition and 588-home testing partition from a quartile-stratified 80/20 split, crossed by dashed vertical quartile lines at 5.11, 5.20, and 5.33. Both curves track closely across the central peak near 5.2 and across the lower and upper tails."
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+q_cuts <- unname(quantile(ames_log$Sale_Price, probs = c(0.25, 0.50, 0.75)))
+
+set.seed(502)
+ames_split <- initial_split(ames_log, prop = 0.80, strata = Sale_Price)
+
+bind_rows(
+  training(ames_split) |> mutate(partition = "Training (n = 2,342)"),
+  testing(ames_split) |> mutate(partition = "Testing (n = 588)")
+) |>
+  ggplot(aes(x = Sale_Price, color = partition)) +
+  geom_density(linewidth = 0.9) +
+  geom_vline(xintercept = q_cuts, linetype = "dashed", color = "gray40")
+```
+
+###
+
+The training and test density curves overlap almost everywhere from `4.6` to `5.8`, confirming that both the bulk of typical homes and the right tail of expensive homes are proportionally represented in both partitions.
+
+### Exercise 11
+
+Improve the stratified split comparison plot for publication. Plot untransformed dollar `Sale_Price` on a base-10 logarithmic x-axis formatted with dollar labels (`\$50K`, `\$100K`, `\$160K`, `\$300K`, `\$600K`), add subtle shaded fills under both density curves, draw dashed vertical lines at the three dollar quartiles, use a minimal theme, and add an informative title, subtitle citing the \$129.5K, \$160.0K, and \$213.5K quartile cutoffs, clean axis and legend titles, and a source caption naming `modeldata::ames`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: training-testing-and-stratified-splits-11
+#| echo: false
+learnr2::question(
+  "Improve the stratified split comparison plot for publication. Plot untransformed dollar Sale_Price on a base-10 logarithmic x-axis formatted with dollar labels ($50K, $100K, $160K, $300K, $600K), add subtle shaded fills under both density curves, draw dashed vertical lines at the three dollar quartiles, use a minimal theme, and add an informative title, subtitle citing the $129.5K, $160.0K, and $213.5K quartile cutoffs, clean axis and legend titles, and a source caption naming modeldata::ames. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: training-testing-and-stratified-splits-11-answer
+#| echo: true
+#| fig-alt: "Shaded kernel density comparison of Ames home sale prices on a log-10 dollar axis from below $50K to above $600K for the 2,342-home training set and 588-home test set, with dashed quartile lines at $129.5K, $160.0K, and $213.5K. Both partitions share nearly identical central peaks near $150K and matching upper tails past $300K."
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+q_dollars <- 10^unname(quantile(ames_log$Sale_Price, probs = c(0.25, 0.50, 0.75)))
+
+set.seed(502)
+ames_split <- initial_split(ames_log, prop = 0.80, strata = Sale_Price)
+
+bind_rows(
+  training(ames_split) |> mutate(partition = "Training (n = 2,342)"),
+  testing(ames_split) |> mutate(partition = "Testing (n = 588)")
+) |>
+  ggplot(aes(x = 10^Sale_Price, color = partition, fill = partition)) +
+  geom_density(alpha = 0.15, linewidth = 0.9) +
+  geom_vline(xintercept = q_dollars, linetype = "dashed", color = "gray35") +
+  scale_x_log10(
+    breaks = c(50000, 100000, 160000, 300000, 600000),
+    labels = scales::label_dollar(scale_cut = scales::cut_short_scale())
+  ) +
+  theme_minimal() +
+  labs(
+    title = "Quartile-Stratified Splitting Preserves the Skewed Ames Price Distribution",
+    subtitle = "80/20 split stratified on Sale_Price quartiles ($129.5K, $160.0K, and $213.5K cutoffs)",
+    x = "Sale Price (USD, log-10 scale)",
+    y = "Log-10 Kernel Density",
+    color = "Data Partition",
+    fill = "Data Partition",
+    caption = "Source: Ames, Iowa residential home sales, modeldata::ames (2,930 properties)"
+  )
+```
+
+###
+
+Formatting a log-10 axis in dollars preserves symmetric visual spacing for multiplicative price differences while letting readers interpret quartile cutoffs directly in familiar currency units.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Compare simple random and stratified data splits on Ames and cells
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: training-testing-and-stratified-splits-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Compare simple random and stratified data splits on Ames and cells In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a4c8d19 (HEAD -> main, origin/main) Compare simple random and stratified data splits on Ames and cells
+27f1b03 Initial commit
+```
+
+###
+
+Quarantining a test set solves final evaluation, yet it raises an immediate practical question: how can we compare candidate models during development without peeking at the test set or relying on overfitted training predictions?
+
+## Validation Sets, Time Splits, and Multilevel Units
+
+When we cannot touch the test set until modeling is complete, holding back a *validation set* gives an honest intermediate check against overfitting. Beyond simple cross-sectional tables, wise data spending also respects chronological ordering in time series, splits multilevel data at the independent experimental unit, and quarantines test observations from every preprocessing and subsampling step.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that creates an unstratified three-way 60/20/20 validation split of base-10 log `ames` (`60%` training, `20%` validation, `20%` testing) with random seed `52`, extracts all three partitions, and summarizes row count `n`, budget share `prop_budget`, mean `Sale_Price`, and standard deviation of `Sale_Price` for `"Training"`, `"Validation"`, and `"Testing"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that creates an unstratified three-way 60/20/20 validation split of base-10 log ames (60% training, 20% validation, 20% testing) with random seed 52, extracts all three partitions, and summarizes row count n, budget share prop_budget, mean Sale_Price, and standard deviation of Sale_Price for \"Training\", \"Validation\", and \"Testing\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-1-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(52)
+ames_val_split <- initial_validation_split(ames_log, prop = c(0.60, 0.20))
+
+bind_rows(
+  training(ames_val_split) |> mutate(partition = "Training"),
+  validation(ames_val_split) |> mutate(partition = "Validation"),
+  testing(ames_val_split) |> mutate(partition = "Testing")
+) |>
+  summarize(
+    n = n(),
+    prop_budget = n() / nrow(ames_log),
+    mean_price = mean(Sale_Price),
+    sd_price = sd(Sale_Price),
+    .by = partition
+  )
+```
+
+###
+
+Passing `c(0.60, 0.20)` to `initial_validation_split` allocates `1,758` homes (`60.0%`) to training, `586` (`20.0%`) to validation, and the remaining `586` (`20.0%`) to testing. Notice that without stratification, the testing standard deviation (`0.192`) is noticeably wider than in training or validation (`0.173`).
+
+### Exercise 2
+
+Add `Sale_Price` stratification to that 60/20/20 validation split of base-10 log `ames` with random seed `52`. Replace the code in that chunk so that it bins `Sale_Price` into its four overall `ames` quartiles (`"Q1"` to `"Q4"`) and reshapes each quartile's row shares across `"Training"`, `"Validation"`, and `"Testing"` columns. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-2
+#| echo: false
+learnr2::question(
+  "Add Sale_Price stratification to that 60/20/20 validation split of base-10 log ames with random seed 52. Replace the code in that chunk so that it bins Sale_Price into its four overall ames quartiles (\"Q1\" to \"Q4\") and reshapes each quartile's row shares across \"Training\", \"Validation\", and \"Testing\" columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-2-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+q_breaks <- quantile(ames_log$Sale_Price, probs = c(0, 0.25, 0.50, 0.75, 1))
+
+set.seed(52)
+ames_val_st <- initial_validation_split(ames_log, prop = c(0.60, 0.20), strata = Sale_Price)
+
+bind_rows(
+  training(ames_val_st) |> mutate(partition = "Training"),
+  validation(ames_val_st) |> mutate(partition = "Validation"),
+  testing(ames_val_st) |> mutate(partition = "Testing")
+) |>
+  mutate(
+    price_quartile = cut(
+      Sale_Price,
+      breaks = q_breaks,
+      include.lowest = TRUE,
+      labels = c("Q1", "Q2", "Q3", "Q4")
+    )
+  ) |>
+  count(price_quartile, partition) |>
+  mutate(share = n / sum(n), .by = price_quartile) |>
+  select(-n) |>
+  pivot_wider(names_from = partition, values_from = share)
+```
+
+###
+
+Stratifying the three-way split (`1,756` training, `587` validation, and `587` test rows) keeps every price quartile within `0.1` percentage points of the target `60.0%` / `20.0%` / `20.0%` allocation across all three sets.
+
+### Exercise 3
+
+See why neural network and machine learning researchers introduced validation sets instead of re-predicting the training set. Using the stratified 60/20/20 split of base-10 log `ames` (random seed `52`), replace the code in that chunk so that it fits regression decision trees (engine `"rpart"` from **[rpart](https://cran.r-project.org/package=rpart)**, zero cost-complexity penalty, minimum node size `2`) across maximum `tree_depth` values `1, 2, 3, 5, 7, 10, 15, 20` predicting `Sale_Price` from `Longitude`, `Latitude`, `Lot_Area`, `Gr_Liv_Area`, `Year_Built`, and `Bldg_Type` on the training set, and computes root mean squared error (`train_rmse` and `val_rmse`) on the training and validation sets. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-3
+#| echo: false
+learnr2::question(
+  "See why neural network and machine learning researchers introduced validation sets instead of re-predicting the training set. Using the stratified 60/20/20 split of base-10 log ames (random seed 52), replace the code in that chunk so that it fits regression decision trees (engine \"rpart\" from rpart, zero cost-complexity penalty, minimum node size 2) across maximum tree_depth values 1, 2, 3, 5, 7, 10, 15, 20 predicting Sale_Price from Longitude, Latitude, Lot_Area, Gr_Liv_Area, Year_Built, and Bldg_Type on the training set, and computes root mean squared error (train_rmse and val_rmse) on the training and validation sets. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-3-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(52)
+ames_val_st <- initial_validation_split(ames_log, prop = c(0.60, 0.20), strata = Sale_Price)
+val_train <- training(ames_val_st)
+val_set <- validation(ames_val_st)
+
+depths <- c(1, 2, 3, 5, 7, 10, 15, 20)
+
+map(depths, function(d) {
+  fit <- decision_tree(mode = "regression", tree_depth = d, cost_complexity = 0, min_n = 2) |>
+    set_engine("rpart") |>
+    fit(
+      Sale_Price ~ Longitude + Latitude + Lot_Area + Gr_Liv_Area + Year_Built + Bldg_Type,
+      data = val_train
+    )
+  tibble(
+    tree_depth = d,
+    train_rmse = rmse_vec(val_train$Sale_Price, predict(fit, val_train)$.pred),
+    val_rmse = rmse_vec(val_set$Sale_Price, predict(fit, val_set)$.pred)
+  )
+}) |>
+  list_rbind()
+```
+
+###
+
+Re-predicting the training set makes deeper trees look almost flawless—`train_rmse` plunges from `0.140` at depth `1` down to `0.00244` at depth `20` as the tree memorizes individual houses. On the untouched validation set, error bottoms out at depth `5` (`val_rmse = 0.0930`) and climbs back to `0.114` at depth `20`, signaling severe overfitting.
+
+### Exercise 4
+
+Complete the three-way data budget workflow: select the single `tree_depth` with the lowest validation RMSE (`5`) and evaluate that chosen model once on the held-out test set (`587` homes), reporting `best_depth`, `train_rmse`, `val_rmse`, and `test_rmse`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-4
+#| echo: false
+learnr2::question(
+  "Complete the three-way data budget workflow: select the single tree_depth with the lowest validation RMSE (5) and evaluate that chosen model once on the held-out test set (587 homes), reporting best_depth, train_rmse, val_rmse, and test_rmse. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-4-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(52)
+ames_val_st <- initial_validation_split(ames_log, prop = c(0.60, 0.20), strata = Sale_Price)
+val_train <- training(ames_val_st)
+val_set <- validation(ames_val_st)
+val_test <- testing(ames_val_st)
+
+best_fit <- decision_tree(mode = "regression", tree_depth = 5, cost_complexity = 0, min_n = 2) |>
+  set_engine("rpart") |>
+  fit(
+    Sale_Price ~ Longitude + Latitude + Lot_Area + Gr_Liv_Area + Year_Built + Bldg_Type,
+    data = val_train
+  )
+
+tibble(
+  best_depth = 5,
+  train_rmse = rmse_vec(val_train$Sale_Price, predict(best_fit, val_train)$.pred),
+  val_rmse = rmse_vec(val_set$Sale_Price, predict(best_fit, val_set)$.pred),
+  test_rmse = rmse_vec(val_test$Sale_Price, predict(best_fit, val_test)$.pred)
+)
+```
+
+###
+
+Because `val_test` played zero role in choosing depth `5`, its `test_rmse` of `0.0957` log-10 USD (roughly `24.7%` multiplicative error, closely matching `val_rmse = 0.0930`) provides an unbiased estimate of generalization accuracy. Looking at the test set repeatedly across all eight depths would have turned the test set into part of the model-selection process.
+
+### Exercise 5
+
+Random sampling is inappropriate when observations have a strong time component, where models must forecast future periods from historical data. Turn to `Chicago` from **modeldata** (`5,698` daily transit records at Clark and Lake station sorted chronologically from 2001 to 2016) and replace the code in that chunk so that it compares an 80/20 chronological time split against an 80/20 simple random split (random seed `506`), summarizing row count `n`, earliest date `min_date`, latest date `max_date`, and mean `ridership` in `"Training"` and `"Testing"` under each method. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-5
+#| echo: false
+learnr2::question(
+  "Random sampling is inappropriate when observations have a strong time component, where models must forecast future periods from historical data. Turn to Chicago from modeldata (5,698 daily transit records at Clark and Lake station sorted chronologically from 2001 to 2016) and replace the code in that chunk so that it compares an 80/20 chronological time split against an 80/20 simple random split (random seed 506), summarizing row count n, earliest date min_date, latest date max_date, and mean ridership in \"Training\" and \"Testing\" under each method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-5-answer
+#| echo: true
+chi_sub <- Chicago |>
+  select(date, ridership)
+
+chi_time <- initial_time_split(chi_sub, prop = 0.80)
+
+set.seed(506)
+chi_rand <- initial_split(chi_sub, prop = 0.80)
+
+bind_rows(
+  training(chi_time) |> mutate(method = "Time split", partition = "Training"),
+  testing(chi_time) |> mutate(method = "Time split", partition = "Testing"),
+  training(chi_rand) |> mutate(method = "Random split", partition = "Training"),
+  testing(chi_rand) |> mutate(method = "Random split", partition = "Testing")
+) |>
+  summarize(
+    n = n(),
+    min_date = min(date),
+    max_date = max(date),
+    mean_ridership = mean(ridership),
+    .by = c(method, partition)
+  )
+```
+
+###
+
+Chronological splitting assigns the first `4,558` days (`2001-01-22` through `2013-07-15`, mean ridership `13.1` thousand) to training and holds out the most recent `1,140` days (`2013-07-16` through `2016-08-28`, mean ridership `15.9` thousand) for testing, exposing the upward secular ridership trend that a random split hides (`13.6` thousand in both sets).
+
+### Exercise 6
+
+Quantify look-ahead leakage in those two `Chicago` splits. Replace the code in that chunk so that, for `"Time split"` and `"Random split"`, it computes `earliest_test_date`, the count of training observations occurring strictly after `earliest_test_date` (`train_after_first_test`), and the fraction of the training set coming from after the first test day (`prop_future_leak`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-6
+#| echo: false
+learnr2::question(
+  "Quantify look-ahead leakage in those two Chicago splits. Replace the code in that chunk so that, for \"Time split\" and \"Random split\", it computes earliest_test_date, the count of training observations occurring strictly after earliest_test_date (train_after_first_test), and the fraction of the training set coming from after the first test day (prop_future_leak). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-6-answer
+#| echo: true
+chi_sub <- Chicago |>
+  select(date, ridership)
+
+chi_time <- initial_time_split(chi_sub, prop = 0.80)
+
+set.seed(506)
+chi_rand <- initial_split(chi_sub, prop = 0.80)
+
+tibble(
+  method = c("Time split", "Random split"),
+  earliest_test_date = c(min(testing(chi_time)$date), min(testing(chi_rand)$date)),
+  train_after_first_test = c(
+    sum(training(chi_time)$date > min(testing(chi_time)$date)),
+    sum(training(chi_rand)$date > min(testing(chi_rand)$date))
+  ),
+  prop_future_leak = train_after_first_test / c(nrow(training(chi_time)), nrow(training(chi_rand)))
+)
+```
+
+###
+
+In the random split, the first test observation falls on `2001-01-23`—the second day of the entire 15-year series—so `4,557` of `4,558` training rows (`99.98%`) come from *after* the test window begins, letting a model interpolate yesterday's and tomorrow's ridership instead of forecasting the future. `initial_time_split` keeps future leakage at `0` rows (`0%`), provided the input data frame is pre-sorted chronologically.
+
+### Exercise 7
+
+In longitudinal and repeated-measures studies, multiple rows belong to the same *independent experimental unit*—such as a human subject, manufactured batch, or animal tracked over time. Using `ChickWeight` (`578` repeated weight measurements across `50` chicks), replace the code in that chunk so that, with random seed `507` for each method, it compares a naive row-level 80/20 split against an 80/20 grouped split by `Chick`, reporting `n_train`, `n_test`, `train_units`, `test_units`, and the count of `leaked_units` appearing in both training and testing. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-7
+#| echo: false
+learnr2::question(
+  "In longitudinal and repeated-measures studies, multiple rows belong to the same independent experimental unit—such as a human subject, manufactured batch, or animal tracked over time. Using ChickWeight (578 repeated weight measurements across 50 chicks), replace the code in that chunk so that, with random seed 507 for each method, it compares a naive row-level 80/20 split against an 80/20 grouped split by Chick, reporting n_train, n_test, train_units, test_units, and the count of leaked_units appearing in both training and testing. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-7-answer
+#| echo: true
+cw_df <- as_tibble(ChickWeight)
+
+set.seed(507)
+cw_row <- initial_split(cw_df, prop = 0.80)
+
+set.seed(507)
+cw_grp <- group_initial_split(cw_df, group = Chick, prop = 0.80)
+
+tibble(
+  method = c("Row-level split", "Chick-group split"),
+  n_train = c(nrow(training(cw_row)), nrow(training(cw_grp))),
+  n_test = c(nrow(testing(cw_row)), nrow(testing(cw_grp))),
+  train_units = c(n_distinct(training(cw_row)$Chick), n_distinct(training(cw_grp)$Chick)),
+  test_units = c(n_distinct(testing(cw_row)$Chick), n_distinct(testing(cw_grp)$Chick)),
+  leaked_units = c(
+    length(intersect(training(cw_row)$Chick, testing(cw_row)$Chick)),
+    length(intersect(training(cw_grp)$Chick, testing(cw_grp)$Chick))
+  )
+)
+```
+
+###
+
+Row-level random splitting scatters every single one of the `44` test chicks into the training set (`leaked_units = 44`), whereas `group_initial_split` assigns `40` complete chicks (`458` rows) to training and `10` completely unseen chicks (`120` rows) to testing (`leaked_units = 0`).
+
+### Exercise 8
+
+*Information leakage* occurs whenever data outside the training set influence feature engineering, summary statistics, or model fitting prior to evaluation. Demonstrate this hazard on base-10 log `ames` split 80/20 stratified on `Sale_Price` (random seed `502`): compare test-set root mean squared error when predicting each test home by its `Neighborhood` × `MS_SubClass` × `Overall_Cond` mean `Sale_Price` computed on the *entire* `ames` dataset before splitting (`"Pre-split summary (leaked)"`) versus computed strictly on `ames_train` (`"Training-only summary (honest)"`, substituting the overall training mean for any unseen test combinations) alongside the count of `unseen_test_combos`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-8
+#| echo: false
+learnr2::question(
+  "Information leakage occurs whenever data outside the training set influence feature engineering, summary statistics, or model fitting prior to evaluation. Demonstrate this hazard on base-10 log ames split 80/20 stratified on Sale_Price (random seed 502): compare test-set root mean squared error when predicting each test home by its Neighborhood x MS_SubClass x Overall_Cond mean Sale_Price computed on the entire ames dataset before splitting (\"Pre-split summary (leaked)\") versus computed strictly on ames_train (\"Training-only summary (honest)\", substituting the overall training mean for any unseen test combinations) alongside the count of unseen_test_combos. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-8-answer
+#| echo: true
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(502)
+ames_sp <- initial_split(ames_log, prop = 0.80, strata = Sale_Price)
+tr_a <- training(ames_sp)
+te_a <- testing(ames_sp)
+
+full_grp <- ames_log |>
+  summarize(grp_mean = mean(Sale_Price), .by = c(Neighborhood, MS_SubClass, Overall_Cond))
+train_grp <- tr_a |>
+  summarize(grp_mean = mean(Sale_Price), .by = c(Neighborhood, MS_SubClass, Overall_Cond))
+
+te_leaked <- te_a |>
+  left_join(full_grp, by = c("Neighborhood", "MS_SubClass", "Overall_Cond"))
+te_honest <- te_a |>
+  left_join(train_grp, by = c("Neighborhood", "MS_SubClass", "Overall_Cond"))
+
+tibble(
+  workflow = c("Pre-split summary (leaked)", "Training-only summary (honest)"),
+  test_rmse = c(
+    rmse_vec(te_leaked$Sale_Price, te_leaked$grp_mean),
+    rmse_vec(te_honest$Sale_Price, coalesce(te_honest$grp_mean, mean(tr_a$Sale_Price)))
+  ),
+  unseen_test_combos = c(0L, sum(is.na(te_honest$grp_mean)))
+)
+```
+
+###
+
+Computing group summaries before splitting leaks the test outcomes into their own predictors, fabricating an `rmse` of `0.0859` and hiding `50` test houses whose exact `Neighborhood` × `MS_SubClass` × `Overall_Cond` combination never appeared in training. Quarantining `te_a` in a separate data frame reveals the true out-of-sample `rmse` of `0.1159`.
+
+### Exercise 9
+
+Subsampling to fix class imbalance is valid *only* inside the training set, because the test set must continue to mirror the population the model will encounter in the wild. Replace the code in that chunk so that it takes a `class`-stratified 80/20 split of `cells` (random seed `504`), downsamples `"PS"` inside the training set to match the training `"WS"` count (`575` per class, random seed `508`), and summarizes total rows `n`, `n_ps`, `n_ws`, and `prop_ws` across `"Original pool"`, `"Stratified training"`, `"Downsampled training"`, and `"Untouched test (wild)"`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-9
+#| echo: false
+learnr2::question(
+  "Subsampling to fix class imbalance is valid only inside the training set, because the test set must continue to mirror the population the model will encounter in the wild. Replace the code in that chunk so that it takes a class-stratified 80/20 split of cells (random seed 504), downsamples \"PS\" inside the training set to match the training \"WS\" count (575 per class, random seed 508), and summarizes total rows n, n_ps, n_ws, and prop_ws across \"Original pool\", \"Stratified training\", \"Downsampled training\", and \"Untouched test (wild)\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-9-answer
+#| echo: true
+set.seed(504)
+cells_sp <- initial_split(cells, prop = 0.80, strata = class)
+c_tr <- training(cells_sp)
+c_te <- testing(cells_sp)
+
+set.seed(508)
+n_min <- sum(c_tr$class == "WS")
+c_tr_bal <- c_tr |>
+  slice_sample(n = n_min, by = class)
+
+bind_rows(
+  cells |> mutate(dataset = "Original pool"),
+  c_tr |> mutate(dataset = "Stratified training"),
+  c_tr_bal |> mutate(dataset = "Downsampled training"),
+  c_te |> mutate(dataset = "Untouched test (wild)")
+) |>
+  summarize(
+    n = n(),
+    n_ps = sum(class == "PS"),
+    n_ws = sum(class == "WS"),
+    prop_ws = mean(class == "WS"),
+    .by = dataset
+  )
+```
+
+###
+
+Downsampling deliberately shifts the training set to `50.0%` `"WS"` (`575` `"PS"` and `575` `"WS"`) so a classifier pays equal attention to both classes, while the untouched test set preserves the real-world `35.6%` `"WS"` rate (`144` of `404` cells) needed for honest calibration and error metrics.
+
+### Exercise 10
+
+Return to the stratified 60/20/20 validation split of base-10 log `ames` (random seed `52`) and plot root mean squared error (`rmse`) on the y-axis against maximum `tree_depth` (`1, 2, 3, 5, 7, 10, 15, 20`) on the x-axis as colored lines with points comparing `"Training"` and `"Validation"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-10
+#| echo: false
+learnr2::question(
+  "Return to the stratified 60/20/20 validation split of base-10 log ames (random seed 52) and plot root mean squared error (rmse) on the y-axis against maximum tree_depth (1, 2, 3, 5, 7, 10, 15, 20) on the x-axis as colored lines with points comparing \"Training\" and \"Validation\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-10-answer
+#| echo: true
+#| fig-alt: "Line-and-point chart of root mean squared error in log-10 USD across maximum decision tree depths from 1 to 20 for Training and Validation partitions of Ames housing data. Training RMSE falls steadily toward zero as depth reaches 20, whereas Validation RMSE drops from 0.134 at depth 1 to 0.093 at depth 5 before rising above 0.113 at depths 15 and 20."
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(52)
+ames_val_st <- initial_validation_split(ames_log, prop = c(0.60, 0.20), strata = Sale_Price)
+val_train <- training(ames_val_st)
+val_set <- validation(ames_val_st)
+
+depths <- c(1, 2, 3, 5, 7, 10, 15, 20)
+
+map(depths, function(d) {
+  fit <- decision_tree(mode = "regression", tree_depth = d, cost_complexity = 0, min_n = 2) |>
+    set_engine("rpart") |>
+    fit(
+      Sale_Price ~ Longitude + Latitude + Lot_Area + Gr_Liv_Area + Year_Built + Bldg_Type,
+      data = val_train
+    )
+  tibble(
+    tree_depth = d,
+    Training = rmse_vec(val_train$Sale_Price, predict(fit, val_train)$.pred),
+    Validation = rmse_vec(val_set$Sale_Price, predict(fit, val_set)$.pred)
+  )
+}) |>
+  list_rbind() |>
+  pivot_longer(c(Training, Validation), names_to = "partition", values_to = "rmse") |>
+  ggplot(aes(x = tree_depth, y = rmse, color = partition)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2)
+```
+
+###
+
+The widening gap past depth `5` visualizes Section 5.2's core lesson: halting complexity when validation error begins to rise prevents memorization of training noise without spending our one-time look at the test set.
+
+### Exercise 11
+
+Improve the validation-set overfitting plot for publication. Add a dashed vertical line at the validation-optimal `tree_depth` (`5`), plot the single one-time `"Held-Out Test (depth 5)"` RMSE (`0.0957`) as a prominent triangular marker at depth `5`, apply a minimal theme, and include a clear title, subtitle citing the depth-20 training RMSE (`0.0024`) versus depth-5 validation (`0.0930`) and test (`0.0957`) RMSEs, descriptive axis and legend titles, and a source caption naming `modeldata::ames` and the `1,756` / `587` / `587` split sizes. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-11
+#| echo: false
+learnr2::question(
+  "Improve the validation-set overfitting plot for publication. Add a dashed vertical line at the validation-optimal tree_depth (5), plot the single one-time \"Held-Out Test (depth 5)\" RMSE (0.0957) as a prominent triangular marker at depth 5, apply a minimal theme, and include a clear title, subtitle citing the depth-20 training RMSE (0.0024) versus depth-5 validation (0.0930) and test (0.0957) RMSEs, descriptive axis and legend titles, and a source caption naming modeldata::ames and the 1,756 / 587 / 587 split sizes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-11-answer
+#| echo: true
+#| fig-alt: "Publication-styled line chart of decision tree RMSE across depths 1 to 20 on a 60/20/20 stratified split of Ames home sales, with a dashed vertical reference line at depth 5 and a single triangular marker for the held-out test set at depth 5. Training RMSE drops monotonically to 0.0024 at depth 20, while validation RMSE minimizes at 0.0930 at depth 5 and closely matches the one-time held-out test RMSE of 0.0957."
+ames_log <- ames |>
+  mutate(Sale_Price = log10(Sale_Price))
+
+set.seed(52)
+ames_val_st <- initial_validation_split(ames_log, prop = c(0.60, 0.20), strata = Sale_Price)
+val_train <- training(ames_val_st)
+val_set <- validation(ames_val_st)
+val_test <- testing(ames_val_st)
+
+depths <- c(1, 2, 3, 5, 7, 10, 15, 20)
+
+depth_res <- map(depths, function(d) {
+  fit <- decision_tree(mode = "regression", tree_depth = d, cost_complexity = 0, min_n = 2) |>
+    set_engine("rpart") |>
+    fit(
+      Sale_Price ~ Longitude + Latitude + Lot_Area + Gr_Liv_Area + Year_Built + Bldg_Type,
+      data = val_train
+    )
+  tibble(
+    tree_depth = d,
+    Training = rmse_vec(val_train$Sale_Price, predict(fit, val_train)$.pred),
+    Validation = rmse_vec(val_set$Sale_Price, predict(fit, val_set)$.pred)
+  )
+}) |>
+  list_rbind()
+
+best_fit <- decision_tree(mode = "regression", tree_depth = 5, cost_complexity = 0, min_n = 2) |>
+  set_engine("rpart") |>
+  fit(
+    Sale_Price ~ Longitude + Latitude + Lot_Area + Gr_Liv_Area + Year_Built + Bldg_Type,
+    data = val_train
+  )
+
+test_pt <- tibble(
+  tree_depth = 5,
+  rmse = rmse_vec(val_test$Sale_Price, predict(best_fit, val_test)$.pred),
+  partition = "Held-Out Test (depth 5)"
+)
+
+depth_res |>
+  pivot_longer(c(Training, Validation), names_to = "partition", values_to = "rmse") |>
+  ggplot(aes(x = tree_depth, y = rmse, color = partition)) +
+  geom_vline(xintercept = 5, linetype = "dashed", color = "gray45") +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2.2) +
+  geom_point(data = test_pt, size = 3.6, shape = 17) +
+  theme_minimal() +
+  labs(
+    title = "Validation Set Detects Decision-Tree Overfitting Before Touching the Test Set",
+    subtitle = "Training RMSE drops to 0.0024 at depth 20, while validation RMSE bottoms out at depth 5 (0.0930 vs. 0.0957 test)",
+    x = "Maximum Decision Tree Depth",
+    y = "Root Mean Squared Error (log-10 USD)",
+    color = "Evaluation Split",
+    caption = "Source: 60/20/20 stratified split of modeldata::ames (1,756 training / 587 validation / 587 test)"
+  )
+```
+
+###
+
+Once a model specification has been selected and its expected performance verified on the test set, practitioners deploying a final production model often refit that chosen specification on all available observations to maximize parameter estimation precision.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Evaluate validation splits, time splits, grouped units, and leakage
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: validation-sets-time-splits-and-multilevel-units-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Evaluate validation splits, time splits, grouped units, and leakage In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+c92e41b (HEAD -> main, origin/main) Evaluate validation splits, time splits, grouped units, and leakage
+a4c8d19 Compare simple random and stratified data splits on Ames and cells
+27f1b03 Initial commit
+```
+
+###
+
+Every resampling strategy introduced later in the book—cross-validation, bootstrapping, and rolling-origin forecasting—builds directly on these **rsample** partitioning principles to spend the training budget wisely.
+
+## Summary
+
+This tutorial covered [Chapter 5: Spending our Data](https://www.tmwr.org/splitting.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to partition finite datasets into training, validation, and test sets, preserve skewed continuous outcomes and minority classes with stratified sampling, respect temporal order and multilevel experimental units, and quarantine test data against information leakage.
+
+For deeper coverage of splitting functions across grouped, longitudinal, spatial, and time-series designs, explore the official **[rsample package documentation](https://rsample.tidymodels.org/reference/index.html)** and Chapter 3 (*Data Splitting and Recommendations*) of Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection: A Practical Approach for Predictive Models*](https://bookdown.org/max/FES/data-splitting.html).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/spending-our-data/blob/main/analysis.qmd`.
+
+###
+
+Keeping the training and test sets in separate data frames from the very start of `analysis.qmd` acts as a structural safeguard against accidental data leakage during exploratory analysis and preprocessing.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/spending-our-data/`.
+
+###
+
+With `ames_train` (`2,342` homes) and `ames_test` (`588` homes) cleanly separated via quartile-stratified splitting on base-10 log `Sale_Price`, we are ready to specify and fit models with **parsnip** in Chapter 6.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "spending-our-data")
+```

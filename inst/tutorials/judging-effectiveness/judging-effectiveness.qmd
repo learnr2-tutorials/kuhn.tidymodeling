@@ -103,7 +103,7 @@ library(scales)
 
 Loading **tidymodels** attaches **yardstick** along with **parsnip**, **recipes**, **rsample**, **workflows**, and **[tune](https://tune.tidymodels.org/)**. **modeldata** supplies `ad_data`, `ames`, `two_class_example`, and `hpc_cv`, the data for every case study in this chapter.
 
-## Inference and Regression Metrics
+## Inference and regression metrics
 
 The wrong metric can steer model choice the wrong way. Root mean squared error (RMSE) measures *accuracy*, while $R^2$ measures *correlation*, and even a model built for inference should be checked on data it has not seen.
 
@@ -613,7 +613,7 @@ a4c81e2 (HEAD -> main, origin/main) Evaluate inferential fidelity and Ames regre
 
 When the outcome is a category, **yardstick** splits metrics into two families. Class metrics score hard predictions, and probability metrics use the predicted class probabilities.
 
-## Binary and Multiclass Classification Metrics
+## Binary and multiclass classification metrics
 
 Classification models produce both hard class predictions and class probabilities. In **yardstick**, binary metrics treat the *first* factor level as the event of interest, and multiclass metrics extend the binary ones by averaging across classes.
 

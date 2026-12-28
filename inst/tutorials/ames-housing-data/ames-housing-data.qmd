@@ -101,7 +101,7 @@ data(ames, package = "modeldata")
 
 The `ames` data in **modeldata** is a cleaned version of Dean De Cock's Ames, Iowa property records. It adds the `Longitude` and `Latitude` of each house and stores qualitative predictors as factors.
 
-## Sale Price and Predictor Distributions
+## Sale price and predictor distributions
 
 Throughout the book, the goal is to predict the sale price of a house, `Sale_Price`, from its characteristics and location. This section looks at the price and at a few predictors.
 
@@ -571,7 +571,7 @@ a4c91e2 Explore Ames sale price transformation and predictor distributions
 
 De Cock assembled the Ames data as a richer alternative to the classic Boston housing data for teaching regression.
 
-## Spatial Patterns and Neighborhood Quirks
+## Spatial patterns and neighborhood quirks
 
 Location enters `ames` in two ways: a `Neighborhood` factor with 28 levels, and the `Longitude` and `Latitude` of each house. This section shows where the two do not agree.
 

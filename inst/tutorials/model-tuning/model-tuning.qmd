@@ -103,7 +103,7 @@ library(scales)
 
 Loading **tidymodels** attaches the core modeling packages, including **[rsample](https://rsample.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, **tune**, **dials**, and **[modeldata](https://modeldata.tidymodels.org/)**. Together they supply the data and the tuning tools this tutorial uses.
 
-## Optimization Metrics and Overfitting
+## Optimization metrics and overfitting
 
 Choosing a tuning parameter means deciding what to optimize and measuring it on data the model has not seen. This section compares link functions on `two_class_dat` and shows how a **[nnet](https://cran.r-project.org/package=nnet)** neural network overfits.
 

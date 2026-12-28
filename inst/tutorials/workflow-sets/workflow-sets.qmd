@@ -105,7 +105,7 @@ data(concrete, package = "modeldata")
 
 **tidymodels** attaches **[workflowsets](https://workflowsets.tidymodels.org/)** and **[tune](https://tune.tidymodels.org/)**, which build and evaluate workflow sets. **finetune** adds racing methods, and **rules** adds **[Cubist](https://topepo.github.io/Cubist/)** rule-based regression models.
 
-## Building and Tuning a Workflow Set
+## Building and tuning a workflow set
 
 The `concrete` data record the `compressive_strength` of concrete, in megapascals (MPa), along with `age` and seven mixture ingredients. Different models need different features, so a workflow set manages every pairing of preprocessor and model in one tibble.
 
@@ -621,7 +621,7 @@ a4c81e2 (HEAD -> main, origin/main) Build and tune concrete mixture workflow set
 
 Complete grid search fits every candidate on every fold, even candidates that are far behind after the first few folds. That wasted work is what racing avoids.
 
-## Racing and Finalizing the Best Model
+## Racing and finalizing the best model
 
 *ANOVA racing* evaluates all candidates on a few folds, then drops any that are statistically worse than the leader. Once screening picks a winner, we finalize it and check it on `concrete_test`.
 

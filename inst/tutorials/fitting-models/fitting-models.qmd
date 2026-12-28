@@ -644,7 +644,7 @@ c4f82e1 Specify, translate, and tidy parsnip linear models
 
 **parsnip** calls the lasso's lambda the `penalty` and its blend of lasso and ridge the `mixture`. These standard names stay the same for every engine that fits penalized models.
 
-## Making Predictions and Switching Engines
+## Making predictions and switching engines
 
 **parsnip** predictions always come as a tibble, with column names that start with a dot and one row per row of new data. This section checks these rules and switches engines to find nonlinear patterns in Ames prices.
 

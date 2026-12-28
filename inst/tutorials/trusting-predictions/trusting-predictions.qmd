@@ -105,7 +105,7 @@ library(scales)
 
 The chapter pairs two safeguards. **probably** acts on a model's outputs, flagging borderline probabilities, while **applicable** acts on its inputs, scoring how far new samples stray from the training data.
 
-## Equivocal Zones
+## Equivocal zones
 
 Medical tests and other high-stakes classifiers often define an *equivocal zone* around a probability cutoff, where results are too uncertain to report without follow-up. This section uses the simulated data of Section 19.1 to weigh accuracy against the share of results reported.
 
@@ -663,7 +663,7 @@ a4c91e2 Add equivocal zone and prediction uncertainty analysis
 
 **probably** works on the probabilities of any two-class model, not only logistic regression. The same equivocal zone could wrap a random forest or a neural network.
 
-## Determining Model Applicability
+## Determining model applicability
 
 A model's own intervals do not always warn when new predictors fall far outside the training data. Following Section 19.2, this section fits a regression to Chicago ridership from **[modeldata](https://modeldata.tidymodels.org/)**, tests it on a simulated pandemic collapse, and scores applicability with **applicable**.
 

@@ -97,7 +97,7 @@ library(tidymodels)
 
 Loading **tidymodels** also attaches **[rsample](https://rsample.tidymodels.org/)**, which splits data, and **[modeldata](https://modeldata.tidymodels.org/)**, which holds the `ames`, `cells`, and `Chicago` datasets used here.
 
-## Training, Testing, and Stratified Splits
+## Training, testing, and stratified splits
 
 A *training set* is the sandbox where models are built, and a *test set* is held back for one final check. This section uses `ames` and `cells` from **modeldata** to compare simple random and stratified splits.
 
@@ -685,7 +685,7 @@ a4c8d19 (HEAD -> main, origin/main) Compare simple random and stratified data sp
 
 The test set should be used only once, at the end. Comparing candidate models before then needs other data, such as a validation set.
 
-## Validation Sets, Time Splits, and Multilevel Units
+## Validation sets, time splits, and multilevel units
 
 A *validation set*, held back from training, gives an honest check on candidate models before the test set is touched. Good data spending also respects time order, splits grouped data by unit, and keeps the test set out of every preprocessing step.
 

@@ -1049,34 +1049,6 @@ The map shows every Ames sale, colored by log price, with a dashed box around th
 
 The `Longitude` and `Latitude` in `ames` were geocoded and added when the raw records were cleaned. Without them, a map like this one would be impossible.
 
-### Exercise 14
-
-Commit and push your `analysis.qmd` changes with a clear message such as:
-
-```default
-Map Ames spatial patterns and neighborhood anomalies
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: spatial-patterns-and-neighborhood-quirks-14
-#| echo: false
-learnr2::question(
-  "Commit and push your analysis.qmd changes with a clear message such as: Map Ames spatial patterns and neighborhood anomalies. In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-c81f20b Map Ames spatial patterns and neighborhood anomalies
-a4c91e2 Explore Ames sale price transformation and predictor distributions
-7b10d3f Initial setup with analysis.qmd and .gitignore
-```
-
 ###
 
 Documenting spatial anomalies and target transformations during exploratory analysis prevents subtle data leakage and specification surprises once formal model building begins.

@@ -1188,34 +1188,6 @@ The chart ranks nine workflows by validation ROC AUC, from 0.940 to 0.996. PCA l
 
 Dimensionality reduction is a preprocessing choice to compare, not a guaranteed gain. A workflow set tests it against the unreduced data for each model.
 
-### Exercise 14
-
-Commit and push your changes with a clear message such as:
-
-```default
-Complete nonlinear embeddings and workflow sets
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-14
-#| echo: false
-learnr2::question(
-  "Commit and push your changes with a clear message such as: Complete nonlinear embeddings and workflow sets. In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-e7a40d1 Complete nonlinear embeddings and workflow sets
-b4e91c2 Complete standalone recipes and linear projections
-8a12f07 Load packages and configure YAML
-```
-
 ###
 
 The beans data come from a 2020 computer-vision study by Koklu and Ozkan, who measured the shape of each bean from images.

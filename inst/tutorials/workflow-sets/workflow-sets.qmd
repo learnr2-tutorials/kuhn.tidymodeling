@@ -1083,34 +1083,6 @@ The graphic plots observed against predicted strength for the 249 test mixtures.
 
 Screening with a workflow set, then finalizing one workflow, is a two-stage process. Only the second stage, the single final fit, touches the test set.
 
-### Exercise 14
-
-Commit `analysis.qmd` with the message below, and push.
-
-```default
-Evaluate ANOVA racing and finalize concrete model
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: racing-and-finalizing-the-best-model-14
-#| echo: false
-learnr2::question(
-  "Commit analysis.qmd with the message below, and push. Evaluate ANOVA racing and finalize concrete model In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-f3b92d1 (HEAD -> main, origin/main) Evaluate ANOVA racing and finalize concrete model
-a4c81e2 Build and tune concrete mixture workflow set
-18c4d90 Initial commit
-```
-
 ###
 
 Saving out-of-fold predictions in `grid_results` and `race_results` makes them useful for more than ranking. They can feed a model stack that blends complementary workflows, such as `Cubist` and `boosting`.

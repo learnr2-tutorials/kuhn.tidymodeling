@@ -1118,34 +1118,6 @@ The graphic compares parametric and bootstrap 90% intervals for the rate ratios 
 
 A rate ratio of 1 means no effect. A predictor whose interval crosses 1, like gender here under the bootstrap, has an effect we cannot tell apart from none.
 
-### Exercise 13
-
-Render `analysis.qmd`, then commit and push your changes with the commit message:
-
-```default
-Assess log-linear Poisson models with bootstrap intervals
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: log-linear-models-and-bootstrap-intervals-13
-#| echo: false
-learnr2::question(
-  "Render analysis.qmd, then commit and push your changes with the commit message: Assess log-linear Poisson models with bootstrap intervals In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-9f02d3b Assess log-linear Poisson models with bootstrap intervals
-a4c91e2 Complete two-sample count tests with infer
-7b20f18 Load inferential modeling packages and attrition data
-```
-
 ###
 
 Pairing a Poisson model with bootstrap intervals from **rsample** gives rate ratios that are easy to interpret and that hold up when the Poisson assumption fails.

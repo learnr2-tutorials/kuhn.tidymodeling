@@ -1381,34 +1381,6 @@ The graphic compares two sets of 25 candidate points over the collapsing thresho
 
 The size of a regular grid multiplies with each parameter added. A space-filling design can keep the same number of candidates.
 
-### Exercise 13
-
-Commit and push your completed `analysis.qmd` work from this section with a clear message such as:
-
-```default
-Add dials parameter extraction, finalization, and space-filling grid analysis
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: tuning-parameters-in-tidymodels-13
-#| echo: false
-learnr2::question(
-  "Commit and push your completed analysis.qmd work from this section with a clear message such as: Add dials parameter extraction, finalization, and space-filling grid analysis In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-9f3d204 Add dials parameter extraction, finalization, and space-filling grid analysis
-a4c81e2 Add link-function metric comparison and neural network overfitting plot
-7b10f39 Initial setup with .gitignore and packages
-```
-
 ###
 
 A parameter set records each parameter's name, its source in the model or the recipe, and its range. That is everything a grid search or an iterative search needs.

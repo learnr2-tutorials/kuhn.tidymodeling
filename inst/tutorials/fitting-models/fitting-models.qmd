@@ -1164,34 +1164,6 @@ The plot shows true against predicted sale prices for 588 test homes under four 
 
 A random forest averages many trees, each fit to a bootstrap sample of the data. Averaging smooths out the blocky predictions that a single tree makes.
 
-### Exercise 14
-
-Commit your changes to `analysis.qmd` with a clear message and push to GitHub:
-
-```default
-Compare parsnip predictions and switch modeling engines
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: making-predictions-and-switching-engines-14
-#| echo: false
-learnr2::question(
-  "Commit your changes to analysis.qmd with a clear message and push to GitHub: Compare parsnip predictions and switch modeling engines In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-9b2e410 Compare parsnip predictions and switch modeling engines
-c4f82e1 Specify, translate, and tidy parsnip linear models
-7a91b03 Load modeling packages and configure YAML
-```
-
 ###
 
 Changing a model in **parsnip** means changing only its specification. The code that fits, predicts, and scores stays the same across engines.

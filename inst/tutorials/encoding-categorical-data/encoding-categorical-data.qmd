@@ -1144,34 +1144,6 @@ The chart compares the cross-validated RMSE of six workflows. Random forests wit
 
 The chapter also mentions *entity embeddings*, which use a neural network to learn several numeric columns for each category of a predictor with a very large number of levels.
 
-### Exercise 14
-
-Commit `analysis.qmd` with the message below, and push.
-
-```default
-Evaluate feature hashing, weight of evidence, and resampled encodings
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: feature-hashing-and-encoding-comparisons-14
-#| echo: false
-learnr2::question(
-  "Commit analysis.qmd with the message below, and push. Evaluate feature hashing, weight of evidence, and resampled encodings In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-e91b403 (HEAD -> main, origin/main) Evaluate feature hashing, weight of evidence, and resampled encodings
-a4c8d12 Compare unpooled and partial-pooling effect encodings for Ames neighborhoods
-7f31b09 Initial commit
-```
-
 ###
 
 Weight of evidence works only for a binary outcome, which is why this tutorial made `High_Price` from the sale price.

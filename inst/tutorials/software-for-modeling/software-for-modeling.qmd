@@ -1281,34 +1281,6 @@ The graphic plots observed against predicted ridership for 241 days in 2016, one
 
 Table 1.1 shows modeling as a cycle: explore the data, engineer features, fit, evaluate, and explore again. Each cycle here began with a question about the last model's errors.
 
-### Exercise 13
-
-Commit and push your work with a clear message such as:
-
-```default
-Evaluate iterative feature engineering on Chicago transit ridership
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: modeling-in-the-data-analysis-process-13
-#| echo: false
-learnr2::question(
-  "Commit and push your work with a clear message such as: Evaluate iterative feature engineering on Chicago transit ridership In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-d4e5f6g Evaluate iterative feature engineering on Chicago transit ridership
-a1b2c3d Compare model types and predictive fidelity on Ames housing
-e4f5g6h Add package setup chunk to analysis.qmd
-```
-
 ###
 
 Once a model meets its goals, the last stage of the analysis is to document it, communicate it, and confirm its performance on reserved test data.

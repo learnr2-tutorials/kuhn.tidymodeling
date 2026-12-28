@@ -1406,34 +1406,6 @@ The figure shows sale price against latitude in four panels, each with a spline 
 
 A natural spline is linear beyond its outermost knots, which keeps it from swinging wildly at the edges of the data. Each extra degree of freedom lets the curve bend in one more place.
 
-### Exercise 13
-
-Commit your work from this section with a clear message and push to GitHub:
-
-```default
-Add Bldg_Type interactions and Latitude/Longitude splines to Ames recipe
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: interactions-and-nonlinear-features-in-recipe-workflows-13
-#| echo: false
-learnr2::question(
-  "Commit your work from this section with a clear message and push to GitHub: Add Bldg_Type interactions and Latitude/Longitude splines to Ames recipe. In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-e81b6f4 Add Bldg_Type interactions and Latitude/Longitude splines to Ames recipe
-a4c8d19 Pool rare Ames neighborhoods and encode dummy predictors
-7b2e031 Add setup chunk loading tidyverse, tidymodels, patchwork, themis, and scales
-```
-
 ###
 
 `ames_rec` has five steps: a log, pooling, dummy variables, an interaction, and splines. Each step is estimated on the training data and replayed on any new data.

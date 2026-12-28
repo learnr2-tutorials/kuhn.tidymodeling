@@ -1213,34 +1213,6 @@ The graphic plots each day's absolute prediction error against its PCA distance 
 
 Checking the applicability domain asks whether a new sample is close enough to the training data to trust its prediction. A distance score adds that check without changing the model.
 
-### Exercise 13
-
-Commit `analysis.qmd` with a descriptive commit message such as:
-
-```default
-Add PCA applicability domain analysis for Chicago ridership
-```
-
-Push to GitHub. In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: determining-model-applicability-13
-#| echo: false
-learnr2::question(
-  "Commit analysis.qmd with a descriptive commit message such as: Add PCA applicability domain analysis for Chicago ridership Push to GitHub. In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-9e2b71c Add PCA applicability domain analysis for Chicago ridership
-a4c91e2 Add equivocal zone and prediction uncertainty analysis
-7b10d3f Load modeling, probably, and applicable packages
-```
-
 ###
 
 **applicable** can also score engineered features from a recipe instead of raw columns. For binary predictors, such as chemical fingerprints, it measures similarity to the training set instead of PCA distance.

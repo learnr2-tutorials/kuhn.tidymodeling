@@ -1289,34 +1289,6 @@ The plot shows how much the bean classifier's loss rises when each of its 16 mea
 
 Permutation importance works with any model, because it needs only the model's predictions. It measures how much a model relies on a feature, not whether that feature causes the outcome.
 
-### Exercise 13
-
-Commit your finished global explanation analysis to `analysis.qmd` and push to GitHub:
-
-```default
-Add global permutation importance and partial dependence profiles
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: global-explanations-and-partial-dependence-profiles-13
-#| echo: false
-learnr2::question(
-  "Commit your finished global explanation analysis to analysis.qmd and push to GitHub: Add global permutation importance and partial dependence profiles In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-f7e8d9c Add global permutation importance and partial dependence profiles
-a1b2c3d Add local break-down and SHAP explanations for Ames homes
-e4f5g6h Initial setup and package loading
-```
-
 ###
 
 Local SHAP attributions, permutation importance, and partial dependence profiles together show how a model uses its features, one prediction at a time and overall.

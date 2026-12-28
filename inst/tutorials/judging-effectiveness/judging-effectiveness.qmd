@@ -1047,34 +1047,6 @@ The graphic shows one-versus-all ROC curves for the four job classes, with 10 cu
 
 A one-versus-all ROC curve treats one class as the event and lumps all the others together. A multiclass ROC AUC combines these curves into a single number.
 
-### Exercise 14
-
-Commit `analysis.qmd` with the message below, and push.
-
-```default
-Evaluate binary and multiclass classification metrics with yardstick
-```
-
-In the bash Terminal, run `git log --oneline -3`. CP/CR.
-
-```{r}
-#| label: binary-and-multiclass-classification-metrics-14
-#| echo: false
-learnr2::question(
-  "Commit analysis.qmd with the message below, and push. Evaluate binary and multiclass classification metrics with yardstick In the bash Terminal, run git log --oneline -3. CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{.output}
-8f23b91 (HEAD -> main, origin/main) Evaluate binary and multiclass classification metrics with yardstick
-a4c81e2 Evaluate inferential fidelity and Ames regression metrics
-18c4d90 Initial commit
-```
-
 ###
 
 **yardstick** uses the same interface for regression, classification, and grouped resamples. That is why the same metric sets plug directly into resampling and tuning.

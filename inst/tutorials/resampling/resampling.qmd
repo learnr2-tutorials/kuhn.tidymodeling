@@ -34,7 +34,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 10: Resampling for Evaluating Performance](https://www.tmwr.org/resampling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn why resubstitution metrics fail on low-bias models, how **[rsample](https://rsample.tidymodels.org/)** partitions training data into analysis and assessment sets across cross-validation, validation, bootstrap, and rolling-origin schemes, and how **[tune](https://tune.tidymodels.org/)** estimates out-of-sample performance and extracts resampled model fits without touching the test set.
+This tutorial covers [Chapter 10: Resampling for Evaluating Performance](https://www.tmwr.org/resampling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn why measuring a model on its own training data misleads, how **[rsample](https://rsample.tidymodels.org/)** splits the training data into resamples, and how **[tune](https://tune.tidymodels.org/)** uses them to estimate performance. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -72,7 +72,7 @@ analysis_files
 
 ###
 
-Because the test set can only be consulted once at the end of a modeling project to preserve an unbiased performance check, we need an intermediate empirical strategy to compare candidate models using only the training set.
+The test set is used only once, at the end of a project. Comparing models before then needs a method that uses only the training set.
 
 ### Exercise 2
 
@@ -105,15 +105,15 @@ library(scales)
 
 ###
 
-Loading **tidymodels** attaches **rsample**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, and **tune**, while **ranger** and **rpart** supply fast tree engines to contrast against linear regression on `ames`.
+Loading **tidymodels** attaches **rsample**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, and **tune**. **ranger** and **rpart** supply the tree models that this tutorial compares with linear regression.
 
 ## Resubstitution and resampling schemes
 
-Measuring a model on the same data used to train it produces an *apparent* or *resubstitution* metric that severely overstates accuracy for flexible, low-bias algorithms. Resampling remedies this optimism without touching the test set by repeatedly splitting the training data into mutually exclusive *analysis* sets (for preprocessing and fitting) and *assessment* sets (for out-of-sample evaluation).
+Measuring a model on the data used to train it gives an *apparent*, or *resubstitution*, estimate that flatters flexible models. Resampling instead splits the training data, again and again, into a part for fitting and a part for measuring.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that transforms `Sale_Price` in `ames` to base-10 log units (`ames_log`), creates an 80/20 split stratified by `Sale_Price` with random seed `502` (`ames_train` and `ames_test`), fits three workflows on `ames_train` with random seed `1000`—`lm_wflow` (linear regression with the Chapter 8 recipe: `Neighborhood` collapsed below `0.01`, base-10 log `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, dummy indicators, `Gr_Liv_Area` by `Bldg_Type` interactions, and 20-degree-of-freedom natural splines on `Latitude` and `Longitude`), `rf_wflow` (a 250-tree single-thread `"ranger"` random forest on those six predictors), and `tree_wflow` (an unpruned `"rpart"` regression tree with `cost_complexity = 0`, `tree_depth = 30`, and `min_n = 2`)—and computes resubstitution `rmse` and `rsq` on `ames_train` for each fit. Render.
+Add a chunk that splits the log-10 `ames` data 80/20 into `ames_train` and `ames_test`, stratified on `Sale_Price` with seed 502. With seed 1000, fit a linear regression, a 250-tree random forest, and an unpruned decision tree to `ames_train`, and measure each one on `ames_train`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -121,7 +121,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: resubstitution-and-resampling-schemes-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that transforms Sale_Price in ames to base-10 log units (ames_log), creates an 80/20 split stratified by Sale_Price with random seed 502 (ames_train and ames_test), fits three workflows on ames_train with random seed 1000—lm_wflow (linear regression with the Chapter 8 recipe: Neighborhood collapsed below 0.01, base-10 log Gr_Liv_Area, Year_Built, Bldg_Type, dummy indicators, Gr_Liv_Area by Bldg_Type interactions, and 20-degree-of-freedom natural splines on Latitude and Longitude), rf_wflow (a 250-tree single-thread \"ranger\" random forest on those six predictors), and tree_wflow (an unpruned \"rpart\" regression tree with cost_complexity = 0, tree_depth = 30, and min_n = 2)—and computes resubstitution rmse and rsq on ames_train for each fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that splits the log-10 ames data 80/20 into ames_train and ames_test, stratified on Sale_Price with seed 502. With seed 1000, fit a linear regression, a 250-tree random forest, and an unpruned decision tree to ames_train, and measure each one on ames_train. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -187,13 +187,15 @@ bind_rows(
 )
 ```
 
+The rest of this tutorial uses these objects. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-On the `2,342` training homes, resubstitution makes the random forest (`rmse = 0.0369`, `rsq = 0.959`) look twice as accurate as linear regression (`rmse = 0.0754`, `rsq = 0.816`) and makes the unpruned decision tree look completely error-free (`rmse = 0.000`, `rsq = 1.000`).
+Measured on the 2,342 training homes, the random forest looks twice as accurate as linear regression. The unpruned tree looks perfect, with an RMSE of 0.
 
 ### Exercise 2
 
-Check what happens when those same three fitted workflows predict the `588` held-out properties in `ames_test`. Update that chunk so that it evaluates `lm_fit`, `rf_fit`, and `tree_fit` on both `ames_train` and `ames_test` (using random seeds `502` and `1000`), reshapes the metrics into `resub_tbl` with columns `model`, `train_rmse`, `train_rsq`, `test_rmse`, and `test_rsq`, and prints `resub_tbl`. Render.
+Change the code so that it also measures the three fitted models on `ames_test`, and shows training and test RMSE and R-squared side by side in `resub_tbl`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -201,7 +203,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: resubstitution-and-resampling-schemes-2
 #| echo: false
 learnr2::question(
-  "Check what happens when those same three fitted workflows predict the 588 held-out properties in ames_test. Update that chunk so that it evaluates lm_fit, rf_fit, and tree_fit on both ames_train and ames_test (using random seeds 502 and 1000), reshapes the metrics into resub_tbl with columns model, train_rmse, train_rsq, test_rmse, and test_rsq, and prints resub_tbl. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it also measures the three fitted models on ames_test, and shows training and test RMSE and R-squared side by side in resub_tbl. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -227,11 +229,11 @@ resub_tbl
 
 ###
 
-On `ames_test`, random forest RMSE nearly doubles from `0.0369` to `0.0702` and the unpruned tree jumps from `0` to `0.100` (`test_rsq = 0.717`), whereas high-bias linear regression stays consistent (`0.0754` training versus `0.0736` testing) because its restricted functional form cannot memorize individual training homes.
+On the test set, the random forest's RMSE nearly doubles, from 0.0369 to 0.0702, and the tree's jumps to 0.100. Linear regression barely changes, because its restricted form cannot memorize individual homes.
 
 ### Exercise 3
 
-Instead of peeking at `ames_test`, partition `ames_train` with $V$-fold cross-validation. Replace the code in that chunk so that, from `ames_train` (80% stratified split with random seed `502`), it creates 10-fold cross-validation resamples `ames_folds_10` with random seed `1001` and displays each fold's `id`, analysis row count `n_analysis`, and assessment row count `n_assess`. Render.
+Replace the code in that chunk so that it splits `ames_train` into 10 cross-validation folds with seed 1001, and shows the size of each fold's analysis and assessment sets. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -239,7 +241,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: resubstitution-and-resampling-schemes-3
 #| echo: false
 learnr2::question(
-  "Instead of peeking at ames_test, partition ames_train with V-fold cross-validation. Replace the code in that chunk so that, from ames_train (80% stratified split with random seed 502), it creates 10-fold cross-validation resamples ames_folds_10 with random seed 1001 and displays each fold's id, analysis row count n_analysis, and assessment row count n_assess. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it splits ames_train into 10 cross-validation folds with seed 1001, and shows the size of each fold's analysis and assessment sets. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -263,19 +265,44 @@ ames_folds_10 |>
 
 ###
 
-Each of the 10 folds places `90%` of `ames_train` (`2,107` or `2,108` properties) in the analysis set and holds out a mutually exclusive `10%` (`234` or `235` properties) in the assessment set—large enough to keep model-size bias small while averaging 10 replicates to reduce variance.
+Each fold fits the model to about 90% of `ames_train`, its *analysis set*, and measures it on the other 10%, its *assessment set*. Across the 10 folds, every training home is held out exactly once.
 
 ### Exercise 4
 
-Compare standard $V$-fold cross-validation against repeated cross-validation and Monte Carlo cross-validation (MCCV). Replace the code in that chunk so that, on `ames_train` (random seed `502`), it builds `ames_folds_10` (seed `1001`), 5-repeat 10-fold CV `rep_folds` (seed `1002`), and 20-iteration MCCV `mc_folds` with `9 / 10` analysis proportion (seed `1002`), and summarizes `resamples`, `mean_analysis`, `mean_assess`, and `unique_in_first_10_assess` (the count of distinct training row indices appearing across the first 10 assessment sets). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what are the analysis set and the assessment set?
 
 ```{r}
 #| label: resubstitution-and-resampling-schemes-4
 #| echo: false
 learnr2::question(
-  "Compare standard V-fold cross-validation against repeated cross-validation and Monte Carlo cross-validation (MCCV). Replace the code in that chunk so that, on ames_train (random seed 502), it builds ames_folds_10 (seed 1001), 5-repeat 10-fold CV rep_folds (seed 1002), and 20-iteration MCCV mc_folds with 9 / 10 analysis proportion (seed 1002), and summarizes resamples, mean_analysis, mean_assess, and unique_in_first_10_assess (the count of distinct training row indices appearing across the first 10 assessment sets). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what are the analysis set and the assessment set?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+In each resample, the analysis set is the part of the training data used to fit the model, and the assessment set is the part held out to measure it. In 10-fold cross-validation, the analysis set holds about 90% of the training homes and the assessment set the other 10%.
+
+###
+
+Each assessment set is held out from its own fit, so its metric acts like a small test set. Averaging over the 10 folds makes the estimate more stable.
+
+### Exercise 5
+
+Replace the code in that chunk so that it adds 5-repeat 10-fold cross-validation and 20 rounds of Monte Carlo cross-validation holding out 10%, each with seed 1002. Compare the three schemes, including how many distinct homes their first 10 assessment sets cover. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: resubstitution-and-resampling-schemes-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it adds 5-repeat 10-fold cross-validation and 20 rounds of Monte Carlo cross-validation holding out 10%, each with seed 1002. Compare the three schemes, including how many distinct homes their first 10 assessment sets cover. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -284,7 +311,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-4-answer
+#| label: resubstitution-and-resampling-schemes-5-answer
 #| echo: true
 set.seed(1002)
 rep_folds <- vfold_cv(ames_train, v = 10, repeats = 5)
@@ -314,19 +341,19 @@ tibble(
 
 ###
 
-All three schemes allocate roughly `2,108` rows to analysis and `234`–`235` rows to assessment per split, but the first 10 folds of `vfold_cv()` cover every single one of the `2,342` training homes exactly once, whereas 10 independent MCCV draws cover only `1,523` distinct homes because MCCV samples each assessment slice independently with overlap across iterations.
+All three schemes hold out about 234 homes per split. The first 10 folds of cross-validation cover all 2,342 training homes, while 10 Monte Carlo draws cover only 1,523, because each draw is made independently.
 
-### Exercise 5
+### Exercise 6
 
-When a dataset is large enough that a single held-out partition suffices before testing, **rsample** treats a validation split as a one-iteration resample. Replace the code in that chunk so that, on `ames_log`, it creates a three-way validation split (`60%` training, `20%` validation, `20%` testing, stratified by `Sale_Price`) with random seed `52`, converts it into a resampling object `val_set`, and summarizes `n_total`, `n_analysis`, `n_validation`, `n_test`, and `resamples`. Render.
+Replace the code in that chunk so that it splits `ames_log` 60/20/20 into training, validation, and test sets, stratified on `Sale_Price` with seed 52, and turns it into a resampling object, `val_set`. Show the size of each part. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-5
+#| label: resubstitution-and-resampling-schemes-6
 #| echo: false
 learnr2::question(
-  "When a dataset is large enough that a single held-out partition suffices before testing, rsample treats a validation split as a one-iteration resample. Replace the code in that chunk so that, on ames_log, it creates a three-way validation split (60% training, 20% validation, 20% testing, stratified by Sale_Price) with random seed 52, converts it into a resampling object val_set, and summarizes n_total, n_analysis, n_validation, n_test, and resamples. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it splits ames_log 60/20/20 into training, validation, and test sets, stratified on Sale_Price with seed 52, and turns it into a resampling object, val_set. Show the size of each part. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -335,7 +362,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-5-answer
+#| label: resubstitution-and-resampling-schemes-6-answer
 #| echo: true
 set.seed(52)
 ames_val_split <- initial_validation_split(ames_log, prop = c(0.6, 0.2), strata = Sale_Price)
@@ -352,19 +379,19 @@ tibble(
 
 ###
 
-Wrapping `ames_val_split` with `validation_set()` produces a 1-row resampling tibble (`1,756` analysis properties and `587` validation properties, leaving `587` test properties untouched) that plugs directly into `fit_resamples()` and **tune** functions just like `vfold_cv()`.
+A validation set is a single held-out split, used when the data are large enough. **rsample** treats it as a scheme with one resample, here 1,756 homes for analysis and 587 for validation.
 
-### Exercise 6
+### Exercise 7
 
-Inspect how bootstrap resampling behaves on `ames_train`. Replace the code in that chunk so that, with random seed `1004` on `ames_train` (from seed `502`), it generates `20` bootstrap resamples and summarizes `resamples`, `analysis_size`, mean unique in-bag proportion `mean_inbag_prop`, `mean_oob_size`, `min_oob_size`, `max_oob_size`, `mean_oob_prop`, and the theoretical out-of-bag proportion $e^{-1}$. Render.
+Replace the code in that chunk so that it draws 20 bootstrap resamples of `ames_train` with seed 1004. Compare the share of distinct homes in each analysis set, and the size of each out-of-bag set, with what theory predicts. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-6
+#| label: resubstitution-and-resampling-schemes-7
 #| echo: false
 learnr2::question(
-  "Inspect how bootstrap resampling behaves on ames_train. Replace the code in that chunk so that, with random seed 1004 on ames_train (from seed 502), it generates 20 bootstrap resamples and summarizes resamples, analysis_size, mean unique in-bag proportion mean_inbag_prop, mean_oob_size, min_oob_size, max_oob_size, mean_oob_prop, and the theoretical out-of-bag proportion e^-1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it draws 20 bootstrap resamples of ames_train with seed 1004. Compare the share of distinct homes in each analysis set, and the size of each out-of-bag set, with what theory predicts. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -373,7 +400,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-6-answer
+#| label: resubstitution-and-resampling-schemes-7-answer
 #| echo: true
 set.seed(1004)
 bootstraps(ames_train, times = 20) |>
@@ -397,19 +424,19 @@ bootstraps(ames_train, times = 20) |>
 
 ###
 
-Drawing `2,342` rows *with replacement* includes `63.5%` of distinct training homes in each analysis set (`1 - e^-1 = 63.2%` theoretically) and leaves `837` to `875` out-of-bag homes (`36.5%` vs `36.8%` theoretical) for assessment—causing bootstrap error estimates to carry low variance but pessimistic bias because each model sees fewer unique homes than the full training set.
+A bootstrap sample draws 2,342 homes with replacement, so it holds only about 63.5% of the distinct homes. The rest, the *out-of-bag* homes, form the assessment set, which gives estimates with low variance but a pessimistic bias.
 
-### Exercise 7
+### Exercise 8
 
-When observations arrive sequentially over time, random splits leak future patterns into the past, so **rsample** provides rolling forecasting origin resampling. Replace the code in that chunk so that it creates a 365-day sequence (`day = 1:365`), applies non-cumulative rolling-origin resampling with an initial window of `6 * 30` days, a `30`-day assessment window, and a `29`-day skip, and displays each slice's `id`, `analysis_first`, `analysis_last`, `assess_first`, and `assess_last`. Render.
+Replace the code in that chunk so that it applies rolling-origin resampling to the days 1 to 365, with a 180-day analysis window that slides forward, a 30-day assessment window, and a skip of 29. Show the first and last day of each window. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-7
+#| label: resubstitution-and-resampling-schemes-8
 #| echo: false
 learnr2::question(
-  "When observations arrive sequentially over time, random splits leak future patterns into the past, so rsample provides rolling forecasting origin resampling. Replace the code in that chunk so that it creates a 365-day sequence (day = 1:365), applies non-cumulative rolling-origin resampling with an initial window of 6 * 30 days, a 30-day assessment window, and a 29-day skip, and displays each slice's id, analysis_first, analysis_last, assess_first, and assess_last. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it applies rolling-origin resampling to the days 1 to 365, with a 180-day analysis window that slides forward, a 30-day assessment window, and a skip of 29. Show the first and last day of each window. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -418,7 +445,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-7-answer
+#| label: resubstitution-and-resampling-schemes-8-answer
 #| echo: true
 tibble(day = 1:365) |>
   rolling_origin(initial = 6 * 30, assess = 30, skip = 29, cumulative = FALSE) |>
@@ -433,19 +460,19 @@ tibble(day = 1:365) |>
 
 ###
 
-With `skip = 29` (advancing by `1 + 29 = 30` days per step) and `cumulative = FALSE`, `rolling_origin()` slides a fixed 180-day historical window forward across six non-overlapping 30-day forecast horizons (`181`–`210` through `331`–`360`), whereas setting `cumulative = TRUE` keeps `analysis_first = 1` so the training history grows over time.
+With data collected over time, a random split lets the future leak into the past. Here a fixed 180-day window slides forward across six 30-day forecast periods.
 
-### Exercise 8
+### Exercise 9
 
-Quantify the variance-reduction trade-off of repeated 10-fold cross-validation shown in Section 10.2. Replace the code in that chunk so that it creates `var_tbl` for `replicates` `1` through `10` with `V = 10`, computing `total_resamples = V * replicates`, `var_multiplier = 1 / total_resamples`, and `se_multiplier` as the reciprocal square root of `total_resamples`. Render.
+Replace the code in that chunk so that it builds `var_tbl`, showing for 1 to 10 repeats of 10-fold cross-validation the total number of resamples and the factors by which the variance and the standard error shrink. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-8
+#| label: resubstitution-and-resampling-schemes-9
 #| echo: false
 learnr2::question(
-  "Quantify the variance-reduction trade-off of repeated 10-fold cross-validation shown in Section 10.2. Replace the code in that chunk so that it creates var_tbl for replicates 1 through 10 with V = 10, computing total_resamples = V * replicates, var_multiplier = 1 / total_resamples, and se_multiplier as the reciprocal square root of total_resamples. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it builds var_tbl, showing for 1 to 10 repeats of 10-fold cross-validation the total number of resamples and the factors by which the variance and the standard error shrink. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -454,7 +481,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-8-answer
+#| label: resubstitution-and-resampling-schemes-9-answer
 #| echo: true
 var_tbl <- tibble(replicates = 1:10, V = 10L) |>
   mutate(
@@ -468,19 +495,19 @@ var_tbl
 
 ###
 
-Moving from `1` to `5` repeats cuts the idealized variance multiplier fivefold from `0.100` to `0.020` (and the standard-error multiplier from `0.316` to `0.141`), while doubling compute again from `5` to `10` repeats trims the variance multiplier by only another `0.010` (`0.020` to `0.010`).
+Five repeats cut the variance multiplier from 0.100 to 0.020. Doubling the work to 10 repeats saves only another 0.010.
 
-### Exercise 9
+### Exercise 10
 
-Plot `var_tbl` with `replicates` (`1` through `10` integer breaks) on the x-axis and `var_multiplier` on the y-axis using a line and points to reproduce Figure 10.4 of the chapter. Render.
+Replace the code in that chunk so that it plots the variance multiplier in `var_tbl` against the number of repeats, with a line and points. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-9
+#| label: resubstitution-and-resampling-schemes-10
 #| echo: false
 learnr2::question(
-  "Plot var_tbl with replicates (1 through 10 integer breaks) on the x-axis and var_multiplier on the y-axis using a line and points to reproduce Figure 10.4 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots the variance multiplier in var_tbl against the number of repeats, with a line and points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -491,7 +518,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-9-answer
+#| label: resubstitution-and-resampling-schemes-10-answer
 #| echo: true
 #| fig-alt: "Line and point plot of the relative variance multiplier 1/(10R) across 1 to 10 repeats of 10-fold cross-validation. The multiplier drops steeply from 0.10 at 1 repeat to 0.05 at 2 repeats and 0.02 at 5 repeats before flattening toward 0.01 at 10 repeats."
 ggplot(var_tbl, aes(x = replicates, y = var_multiplier)) +
@@ -506,46 +533,11 @@ ggplot(var_tbl, aes(x = replicates, y = var_multiplier)) +
 
 ###
 
-Because resampled folds within the same training set share overlapping observations, real-world variance drops even more gradually than $1 / (10R)$, making `3` to `5` repeats a practical sweet spot before computational costs outweigh precision gains.
-
-### Exercise 10
-
-Return to `resub_tbl` (from random seeds `502` and `1000`), reshape `train_rmse` and `test_rmse` into long format, and plot a side-by-side bar chart comparing training and test RMSE across `"Linear regression"`, `"Random forest"`, and `"Unpruned tree"`. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: resubstitution-and-resampling-schemes-10
-#| echo: false
-learnr2::question(
-  "Return to resub_tbl (from random seeds 502 and 1000), reshape train_rmse and test_rmse into long format, and plot a side-by-side bar chart comparing training and test RMSE across \"Linear regression\", \"Random forest\", and \"Unpruned tree\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
-  type = "reflection",
-  allow_image = TRUE,
-  allow_text = FALSE,
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: resubstitution-and-resampling-schemes-10-answer
-#| echo: true
-#| fig-alt: "Grouped bar chart of train_rmse and test_rmse across Linear regression, Random forest, and Unpruned tree on log-10 Ames sale prices. Linear regression bars are nearly equal around 0.075, Random forest doubles from 0.037 on train to 0.070 on test, and Unpruned tree jumps from 0 on train to 0.100 on test."
-resub_tbl |>
-  select(model, train_rmse, test_rmse) |>
-  pivot_longer(c(train_rmse, test_rmse), names_to = "split", values_to = "rmse") |>
-  ggplot(aes(x = model, y = rmse, fill = split)) +
-  geom_col(position = "dodge")
-```
-
-###
-
-The raw comparison immediately exposes the resubstitution trap: the model with zero apparent training error (`"Unpruned tree"`) turns out to be the worst predictor on unseen homes (`test_rmse = 0.100`).
+Folds from the same training set share observations, so real variance falls more slowly than this ideal curve. Three to five repeats is usually a practical choice.
 
 ### Exercise 11
 
-Polish the resubstitution-versus-test RMSE chart. Order the models from simplest to most flexible (`"Linear Regression"`, `"Random Forest"`, `"Unpruned Tree"`), label the splits `"Training (Resubstitution)"` and `"Held-Out Test Set"`, add a declarative title, a subtitle stating how low-bias tree models memorize training data while linear regression generalizes steadily (`0.075` vs. `0.074`), clear axis and legend labels, a source caption naming `modeldata::ames` (`2,342` training and `588` test homes), and a minimal theme. Render.
+Replace the code in that chunk so that it plots training and test RMSE from `resub_tbl` as side-by-side bars for each model. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -553,7 +545,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: resubstitution-and-resampling-schemes-11
 #| echo: false
 learnr2::question(
-  "Polish the resubstitution-versus-test RMSE chart. Order the models from simplest to most flexible (\"Linear Regression\", \"Random Forest\", \"Unpruned Tree\"), label the splits \"Training (Resubstitution)\" and \"Held-Out Test Set\", add a declarative title, a subtitle stating how low-bias tree models memorize training data while linear regression generalizes steadily (0.075 vs. 0.074), clear axis and legend labels, a source caption naming modeldata::ames (2,342 training and 588 test homes), and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots training and test RMSE from resub_tbl as side-by-side bars for each model. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -565,6 +557,41 @@ learnr2::question(
 
 ```{r}
 #| label: resubstitution-and-resampling-schemes-11-answer
+#| echo: true
+#| fig-alt: "Grouped bar chart of train_rmse and test_rmse across Linear regression, Random forest, and Unpruned tree on log-10 Ames sale prices. Linear regression bars are nearly equal around 0.075, Random forest doubles from 0.037 on train to 0.070 on test, and Unpruned tree jumps from 0 on train to 0.100 on test."
+resub_tbl |>
+  select(model, train_rmse, test_rmse) |>
+  pivot_longer(c(train_rmse, test_rmse), names_to = "split", values_to = "rmse") |>
+  ggplot(aes(x = model, y = rmse, fill = split)) +
+  geom_col(position = "dodge")
+```
+
+###
+
+The model with zero training error, the unpruned tree, is the worst on new homes, with a test RMSE of 0.100.
+
+### Exercise 12
+
+Improve the plot. Order the models from simplest to most flexible and give the two splits clear labels. Add a title, a subtitle stating that the tree models memorize the training homes while linear regression holds steady, axis and legend labels, and a source caption. Give it a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: resubstitution-and-resampling-schemes-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Order the models from simplest to most flexible and give the two splits clear labels. Add a title, a subtitle stating that the tree models memorize the training homes while linear regression holds steady, axis and legend labels, and a source caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: resubstitution-and-resampling-schemes-12-answer
 #| echo: true
 #| fig-alt: "Polished grouped bar chart comparing Training (Resubstitution) and Held-Out Test Set RMSE on log-10 Ames sale prices across Linear Regression, Random Forest, and Unpruned Tree. Linear Regression stays steady at 0.075 vs. 0.074, whereas Random Forest jumps from 0.037 to 0.070 and Unpruned Tree leaps from 0.000 to 0.100 on held-out homes."
 resub_tbl |>
@@ -597,9 +624,34 @@ resub_tbl |>
 
 ###
 
-Resubstitution rewards memorization rather than generalization, which is why every model comparison prior to final test verification belongs inside a resampling loop.
+Resubstitution rewards memorization rather than generalization. Every model comparison before the final test belongs inside a resampling loop.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: resubstitution-and-resampling-schemes-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic compares training and test RMSE for linear regression, a random forest, and an unpruned tree. Linear regression stays steady at 0.075 and 0.074, while the random forest jumps from 0.037 to 0.070 and the tree from 0.000 to 0.100.
+
+###
+
+Low-bias models, such as trees and random forests, can fit the training data almost perfectly. That is why their resubstitution errors are the most misleading.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -610,7 +662,7 @@ Compare resubstitution error and resampling schemes
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: resubstitution-and-resampling-schemes-12
+#| label: resubstitution-and-resampling-schemes-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Compare resubstitution error and resampling schemes In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -628,15 +680,15 @@ a4c81e2 (HEAD -> main, origin/main) Compare resubstitution error and resampling 
 
 ###
 
-Once an `rset` resampling object is ready, **tune** automates fitting workflows on every analysis split, applying learned recipe statistics to the corresponding assessment split, and aggregating out-of-sample metrics.
+Once the resamples exist, **tune** fits a workflow to every analysis set and measures it on the matching assessment set. Any recipe is re-estimated within each analysis set.
 
 ## Estimating performance and saving resampled objects
 
-During each iteration of `fit_resamples()`, preprocessing parameters and model weights are estimated strictly on the analysis set and applied to predict the held-out assessment set. By default, temporary fitted models are discarded after metrics are tallied to conserve memory, while `control_resamples()` lets you save out-of-sample predictions (`save_pred = TRUE`) or extract custom model components (`extract`).
+During resampling, the preprocessing and the model are estimated on each analysis set and used to predict its assessment set. The fitted models are then discarded, unless their predictions or parts of them are saved.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that creates 5-fold cross-validation splits `ames_folds` of `ames_train` (from the 80% stratified split with random seed `502`) using random seed `1001`, fits the 250-tree random forest workflow `rf_wflow` across `ames_folds` with random seed `1003` while saving assessment predictions and the workflow in `rf_res`, and collects the averaged cross-validated metrics. Render.
+Start a new chunk that splits `ames_train` into 5 cross-validation folds, `ames_folds`, with seed 1001. Fit the random forest workflow to the folds with seed 1003, saving the predictions and the workflow in `rf_res`, and show the averaged metrics. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -644,7 +696,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that creates 5-fold cross-validation splits ames_folds of ames_train (from the 80% stratified split with random seed 502) using random seed 1001, fits the 250-tree random forest workflow rf_wflow across ames_folds with random seed 1003 while saving assessment predictions and the workflow in rf_res, and collects the averaged cross-validated metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that splits ames_train into 5 cross-validation folds, ames_folds, with seed 1001. Fit the random forest workflow to the folds with seed 1003, saving the predictions and the workflow in rf_res, and show the averaged metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -669,11 +721,11 @@ collect_metrics(rf_res)
 
 ###
 
-Averaged across the 5 held-out assessment folds, `rf_wflow` achieves `rmse = 0.0740` (`std_err = 0.00286`) and `rsq = 0.824` (`std_err = 0.00930`)—far closer to the true test-set RMSE (`0.0702`) than the deceptive `0.0369` resubstitution figure.
+Across the 5 assessment folds, the random forest's RMSE is 0.0740. That is far closer to its test RMSE of 0.0702 than the resubstitution figure of 0.0369.
 
 ### Exercise 2
 
-Inspect how much performance fluctuates from fold to fold. Update that chunk so that, from `rf_res` (5-fold cross-validation with random seeds `502`, `1001`, and `1003`), it collects the un-summarized fold-level metrics and computes `min`, `median`, `mean`, `max`, standard deviation `sd`, and standard error `std_err` grouped by `.metric`. Render.
+Change the code so that it shows the metrics for each fold separately, summarized by their minimum, median, mean, maximum, standard deviation, and standard error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -681,7 +733,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-2
 #| echo: false
 learnr2::question(
-  "Inspect how much performance fluctuates from fold to fold. Update that chunk so that, from rf_res (5-fold cross-validation with random seeds 502, 1001, and 1003), it collects the un-summarized fold-level metrics and computes min, median, mean, max, standard deviation sd, and standard error std_err grouped by .metric. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it shows the metrics for each fold separately, summarized by their minimum, median, mean, maximum, standard deviation, and standard error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -706,11 +758,11 @@ collect_metrics(rf_res, summarize = FALSE) |>
 
 ###
 
-Passing `summarize = FALSE` to `collect_metrics()` reveals fold-by-fold RMSE ranging from `0.0652` to `0.0807` (`sd = 0.00640`), confirming that `collect_metrics()` computes its `mean` (`0.0740`) and `std_err` (`0.00286`) directly as $\text{SD} / \sqrt{5}$ across the 5 assessment replicates.
+Fold RMSE ranges from 0.0652 to 0.0807. The standard error in the averaged result is the standard deviation of the 5 fold values divided by the square root of 5.
 
 ### Exercise 3
 
-Verify how `save_pred = TRUE` stores out-of-sample predictions across `ames_train`. Update that chunk so that it collects the assessment predictions from `rf_res` into `assess_res` and builds a one-row summary with total rows `n_preds`, distinct `.row` indices `n_unique_rows`, pooled out-of-sample `pooled_cv_rmse`, resubstitution `train_rmse` on `rf_fit`, and held-out `test_rmse` on `rf_fit`. Render.
+Change the code so that it collects the saved predictions into `assess_res`, and compares their pooled RMSE with the random forest's training and test RMSE. Also count the predictions and the distinct rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -718,7 +770,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-3
 #| echo: false
 learnr2::question(
-  "Verify how save_pred = TRUE stores out-of-sample predictions across ames_train. Update that chunk so that it collects the assessment predictions from rf_res into assess_res and builds a one-row summary with total rows n_preds, distinct .row indices n_unique_rows, pooled out-of-sample pooled_cv_rmse, resubstitution train_rmse on rf_fit, and held-out test_rmse on rf_fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it collects the saved predictions into assess_res, and compares their pooled RMSE with the random forest's training and test RMSE. Also count the predictions and the distinct rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -742,11 +794,11 @@ tibble(
 
 ###
 
-Because 5-fold cross-validation assigns every training home to an assessment fold once, `assess_res` holds exactly `2,342` out-of-sample predictions (`n_unique_rows = 2,342`), and for schemes with multiple predictions per row like repeated CV or bootstrapping, `collect_predictions(rf_res, summarize = TRUE)` averages replicate predictions by `.row`.
+Cross-validation holds out every training home once, so `assess_res` has exactly 2,342 predictions, one per row. Repeated cross-validation or the bootstrap would give several per row, which can be averaged.
 
 ### Exercise 4
 
-Follow Section 10.3's residual investigation to uncover which specific properties in `ames_train` were most severely mispredicted out of sample. Update that chunk so that it computes `residual = Sale_Price - .pred` on `assess_res`, keeps the 2 largest absolute residuals, and binds `.row`, `id`, `Sale_Price`, `.pred`, and `residual` with `Gr_Liv_Area`, `Neighborhood`, `Year_Built`, `Bedroom_AbvGr`, `Full_Bath`, and `Sale_Condition` sliced from `ames_train` at `.row`. Render.
+Change the code so that it finds the 2 homes with the largest residuals in `assess_res`, and shows their size, neighborhood, age, rooms, and sale condition from `ames_train`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -754,7 +806,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-4
 #| echo: false
 learnr2::question(
-  "Follow Section 10.3's residual investigation to uncover which specific properties in ames_train were most severely mispredicted out of sample. Update that chunk so that it computes residual = Sale_Price - .pred on assess_res, keeps the 2 largest absolute residuals, and binds .row, id, Sale_Price, .pred, and residual with Gr_Liv_Area, Neighborhood, Year_Built, Bedroom_AbvGr, Full_Bath, and Sale_Condition sliced from ames_train at .row. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it finds the 2 homes with the largest residuals in assess_res, and shows their size, neighborhood, age, rooms, and sale condition from ames_train. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -781,11 +833,11 @@ over_predicted |>
 
 ###
 
-Rows `32` (`Old_Town`, `832` sq ft) and `317` (`Iowa_DOT_and_Rail_Road`, `733` sq ft) sold for only $10^{4.11} = \$12{,}789$ and $10^{4.12} = \$13{,}100$ while the random forest predicted roughly $\$90{,}000$ (`4.97` and `4.95`), and `Sale_Condition = "Abnorml"` explains why: both were non-arms-length distressed or foreclosure transactions that our six structural predictors cannot anticipate.
+Both homes sold for about \$13,000, while the random forest predicted about \$90,000. Their `Sale_Condition` is `Abnorml`, a distressed sale that the six predictors cannot anticipate.
 
 ### Exercise 5
 
-Check how a single validation set compares against 5-fold cross-validation for `rf_wflow`. Replace the code in that chunk so that it fits `rf_wflow` across `val_set` (from `ames_log` with random seed `52`) using random seed `1005` into `val_res` and stacks the collected metrics of `rf_res` (`"5-fold CV"`) and `val_res` (`"Validation set"`). Render.
+Replace the code in that chunk so that it fits the random forest workflow to `val_set` with seed 1005, and stacks its metrics with those from 5-fold cross-validation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -793,7 +845,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-5
 #| echo: false
 learnr2::question(
-  "Check how a single validation set compares against 5-fold cross-validation for rf_wflow. Replace the code in that chunk so that it fits rf_wflow across val_set (from ames_log with random seed 52) using random seed 1005 into val_res and stacks the collected metrics of rf_res (\"5-fold CV\") and val_res (\"Validation set\"). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits the random forest workflow to val_set with seed 1005, and stacks its metrics with those from 5-fold cross-validation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -816,11 +868,11 @@ bind_rows(
 
 ###
 
-The validation set estimates `rmse = 0.0705` and `rsq = 0.833` in a single fit (`n = 1`), matching both 5-fold cross-validation (`0.0740` and `0.824`) and the test set (`0.0702`), though `n = 1` leaves `std_err` as `NA` because a single validation split cannot quantify resample-to-resample uncertainty.
+The validation set gives an RMSE of 0.0705, close to both cross-validation and the test set. With a single resample, though, it has no standard error.
 
 ### Exercise 6
 
-Because resampled model fits are independent of one another (*embarrassingly parallel*), **tune** can distribute them across CPU cores via **[foreach](https://cran.r-project.org/package=foreach)** backends, at the cost of multiplying memory across worker processes. Replace the code in that chunk so that it builds Section 10.4's memory-planning table for a `2` GB training dataset across `workers` equal to `1`, `2`, `3`, `4`, `6`, and `8`, computing `total_processes = workers + 1`, `total_ram_gb = data_gb * total_processes`, and `capped_speedup` as the smaller of `workers` and `4.5`. Render.
+Replace the code in that chunk so that it builds a memory-planning table for a 2 GB data set with 1, 2, 3, 4, 6, or 8 workers, counting one extra process for the main session and capping the speed-up at 4.5. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -828,7 +880,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-6
 #| echo: false
 learnr2::question(
-  "Because resampled model fits are independent of one another (embarrassingly parallel), tune can distribute them across CPU cores via foreach backends, at the cost of multiplying memory across worker processes. Replace the code in that chunk so that it builds Section 10.4's memory-planning table for a 2 GB training dataset across workers equal to 1, 2, 3, 4, 6, and 8, computing total_processes = workers + 1, total_ram_gb = data_gb * total_processes, and capped_speedup as the smaller of workers and 4.5. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it builds a memory-planning table for a 2 GB data set with 1, 2, 3, 4, 6, or 8 workers, counting one extra process for the main session and capping the speed-up at 4.5. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -852,11 +904,11 @@ tibble(
 
 ###
 
-Running `3` worker cores via **[doMC](https://cran.r-project.org/package=doMC)**, **[doParallel](https://cran.r-project.org/package=doParallel)**, or **[doFuture](https://dofuture.futureverse.org/)** on a `2` GB dataset requires `8` GB of RAM (`2` GB in the main session plus `2` GB per worker), and speed-ups stay roughly linear only up to `4`–`5` physical cores before memory overhead and hyperthreading yield diminishing returns.
+Resampled fits are independent, so **tune** can run them in parallel through **[foreach](https://cran.r-project.org/package=foreach)** backends such as **[doParallel](https://cran.r-project.org/package=doParallel)** or **[doFuture](https://dofuture.futureverse.org/)**. Each process holds its own copy of the data, so 3 workers on a 2 GB data set need 8 GB.
 
 ### Exercise 7
 
-Use the `extract` resampling control option from Section 10.5 to retain tidied linear-model coefficients across resamples without keeping heavy fitted workflow objects in memory. Replace the code in that chunk so that it defines a helper extracting and tidying the **parsnip** fit from a fitted workflow, runs `lm_wflow` across `ames_folds` (5-fold CV from seeds `502` and `1001`) into `lm_res`, and collects the averaged performance metrics of `lm_res`. Render.
+Replace the code in that chunk so that it fits the linear regression workflow to `ames_folds`, keeping each fold's tidy coefficient table in `lm_res` instead of the fitted model. Show the averaged metrics. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -864,7 +916,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-7
 #| echo: false
 learnr2::question(
-  "Use the extract resampling control option from Section 10.5 to retain tidied linear-model coefficients across resamples without keeping heavy fitted workflow objects in memory. Replace the code in that chunk so that it defines a helper extracting and tidying the parsnip fit from a fitted workflow, runs lm_wflow across ames_folds (5-fold CV from seeds 502 and 1001) into lm_res, and collects the averaged performance metrics of lm_res. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits the linear regression workflow to ames_folds, keeping each fold's tidy coefficient table in lm_res instead of the fitted model. Show the averaged metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -890,11 +942,11 @@ collect_metrics(lm_res)
 
 ###
 
-Across the same 5 folds, `lm_wflow` achieves `rmse = 0.0791` (`std_err = 0.00270`) and `rsq = 0.798` (`std_err = 0.0110`), trailing `rf_wflow` (`rmse = 0.0740`) by about `0.005` log-10 units while storing each fold's tidied coefficient table in a nested `.extracts` list column.
+The linear model's RMSE, 0.0791, trails the random forest's 0.0740. Each fold's coefficients sit in a nested column, `.extracts`, while the fitted models themselves are discarded.
 
 ### Exercise 8
 
-Flatten those extracted coefficient tibbles across all 5 folds to inspect parameter stability. Update that chunk so that it unnests `.extracts` from `lm_res` into `all_coef` and summarizes `folds`, `mean_est`, `sd_est`, `min_est`, and `max_est` for `Gr_Liv_Area` and `Year_Built`. Render.
+Change the code so that it unnests the coefficients from `lm_res` into `all_coef`, and summarizes the estimates for `Gr_Liv_Area` and `Year_Built` across the 5 folds. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -902,7 +954,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-performance-and-saving-resampled-objects-8
 #| echo: false
 learnr2::question(
-  "Flatten those extracted coefficient tibbles across all 5 folds to inspect parameter stability. Update that chunk so that it unnests .extracts from lm_res into all_coef and summarizes folds, mean_est, sd_est, min_est, and max_est for Gr_Liv_Area and Year_Built. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it unnests the coefficients from lm_res into all_coef, and summarizes the estimates for Gr_Liv_Area and Year_Built across the 5 folds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -932,11 +984,11 @@ all_coef |>
 
 ###
 
-Double-unnesting `.extracts` (because `extract` wraps any user-returned object inside a one-row metadata tibble per fold) shows tight parameter stability across the 5 analysis splits: `Gr_Liv_Area` averages `0.627` (`0.610` to `0.666`) and `Year_Built` averages `0.00175` log-10 dollars per construction year (`0.00154` to `0.00191`).
+The coefficients need two rounds of unnesting, because each fold's result is wrapped in a one-row tibble. They are stable across folds: `Gr_Liv_Area` averages 0.627 and ranges from 0.610 to 0.666.
 
 ### Exercise 9
 
-Plot `Sale_Price` on the x-axis against out-of-sample `.pred` on the y-axis from `assess_res` with `0.15` point transparency, a red 45-degree reference line, and uniform observed-versus-predicted coordinate scaling to reproduce Figure 10.8 of the chapter. Render.
+Replace the code in that chunk so that it plots the out-of-sample predictions in `assess_res` against the observed `Sale_Price`, with a 45-degree line and the same scale on both axes. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -944,7 +996,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: estimating-performance-and-saving-resampled-objects-9
 #| echo: false
 learnr2::question(
-  "Plot Sale_Price on the x-axis against out-of-sample .pred on the y-axis from assess_res with 0.15 point transparency, a red 45-degree reference line, and uniform observed-versus-predicted coordinate scaling to reproduce Figure 10.8 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots the out-of-sample predictions in assess_res against the observed Sale_Price, with a 45-degree line and the same scale on both axes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -971,11 +1023,11 @@ assess_res |>
 
 ###
 
-`coord_obs_pred()` locks both axes to identical limits and a 1:1 aspect ratio so departures from the 45-degree line are visually undistorted, making the two `Sale_Price` outliers near `4.11` (`\$13,000`) stand out immediately in the upper-left margin.
+Equal axes with a 1:1 aspect ratio keep departures from the line undistorted. The two distressed sales, near 4.11, stand out far above it.
 
 ### Exercise 10
 
-Filter `all_coef` to `term == "Year_Built"` and plot each fold's slope `estimate` and 95% confidence interval (`estimate +/- 1.96 * std.error`) across `id` (`Fold1` through `Fold5`), adding a dashed horizontal reference line at the mean slope across folds. Render.
+Replace the code in that chunk so that it plots each fold's `Year_Built` slope from `all_coef` with its 95% interval, adding a dashed line at the mean slope. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -983,7 +1035,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: estimating-performance-and-saving-resampled-objects-10
 #| echo: false
 learnr2::question(
-  "Filter all_coef to term == \"Year_Built\" and plot each fold's slope estimate and 95% confidence interval (estimate +/- 1.96 * std.error) across id (Fold1 through Fold5), adding a dashed horizontal reference line at the mean slope across folds. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots each fold's Year_Built slope from all_coef with its 95% interval, adding a dashed line at the mean slope. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1013,11 +1065,11 @@ year_coefs |>
 
 ###
 
-Notice why `Fold4` dips slightly to `0.00154`: row `32` (the `1923` `Old_Town` distressed sale at `4.11`) sits in `Fold4`'s assessment set, so `Fold1`, `Fold2`, `Fold3`, and `Fold5` include that low-priced 1923 home in their analysis sets and estimate a slightly steeper age penalty.
+`Fold4` has the lowest slope, 0.00154. Its assessment set holds row 32, the distressed 1923 sale, so the other four folds fit that cheap old home and estimate a steeper age effect.
 
 ### Exercise 11
 
-Polish the out-of-sample observed-versus-predicted plot from `assess_res`. Flag the two severe abnormal-sale outliers with absolute residual above `0.80` (`"Abnormal-Sale Outlier"` vs. `"Standard Prediction"`), keep uniform observed-versus-predicted scaling and a dashed 45-degree line, add a declarative title, a subtitle citing the 5-fold cross-validated `RMSE = 0.074` and $R^2 = 0.824$ alongside the two ~\$13,000 distressed sales, clear axis and legend titles, a source caption naming `modeldata::ames` (`2,342` training homes), and a minimal theme. Render.
+Replace the code in that chunk with a finished observed-versus-predicted plot of `assess_res` that highlights the two homes with absolute residuals above 0.80. Add a title, a subtitle with the cross-validated RMSE and R-squared, axis and legend titles, and a source caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1025,7 +1077,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: estimating-performance-and-saving-resampled-objects-11
 #| echo: false
 learnr2::question(
-  "Polish the out-of-sample observed-versus-predicted plot from assess_res. Flag the two severe abnormal-sale outliers with absolute residual above 0.80 (\"Abnormal-Sale Outlier\" vs. \"Standard Prediction\"), keep uniform observed-versus-predicted scaling and a dashed 45-degree line, add a declarative title, a subtitle citing the 5-fold cross-validated RMSE = 0.074 and R^2 = 0.824 alongside the two ~$13,000 distressed sales, clear axis and legend titles, a source caption naming modeldata::ames (2,342 training homes), and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a finished observed-versus-predicted plot of assess_res that highlights the two homes with absolute residuals above 0.80. Add a title, a subtitle with the cross-validated RMSE and R-squared, axis and legend titles, and a source caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1065,9 +1117,34 @@ assess_res |>
 
 ###
 
-Evaluating out-of-sample assessment predictions gives you both an honest aggregate metric (`RMSE = 0.0740`) and observation-level diagnostics—all while keeping the `588`-home test set completely sealed until final model sign-off.
+Out-of-sample predictions give both an honest overall metric and diagnostics for single homes. The 588 test homes stay sealed until the final check.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: estimating-performance-and-saving-resampled-objects-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic plots cross-validated predictions against observed log sale prices for the 2,342 training homes. Most points lie close to the dashed line, with an RMSE of 0.074, but two abnormal sales near \$13,000 are predicted near \$90,000.
+
+###
+
+The worst out-of-sample predictions often point to a problem in the data. Here, both misses were distressed sales.
+
+### Exercise 13
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -1078,7 +1155,7 @@ Evaluate cross-validated predictions and extracted model fits
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: estimating-performance-and-saving-resampled-objects-12
+#| label: estimating-performance-and-saving-resampled-objects-13
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Evaluate cross-validated predictions and extracted model fits In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1097,13 +1174,13 @@ a4c81e2 Compare resubstitution error and resampling schemes
 
 ###
 
-With resampling metrics and fold-level predictions in hand, Chapter 11 will formalize statistical and Bayesian comparisons across competing workflows evaluated on the exact same cross-validation splits.
+Models resampled on the same folds can be compared fold by fold. Their differences then reflect the models, not the splits.
 
 ## Summary
 
-This tutorial covered [Chapter 10: Resampling for Evaluating Performance](https://www.tmwr.org/resampling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned why resubstitution metrics fail on low-bias models, how to construct $V$-fold cross-validation, repeated CV, Monte Carlo CV, validation sets, bootstrap resamples, and rolling-origin time slices with **rsample**, and how to compute out-of-sample performance metrics, residual diagnostics, and extracted model summaries with `fit_resamples()` in **tune**.
+This tutorial covered [Chapter 10: Resampling for Evaluating Performance](https://www.tmwr.org/resampling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You saw why resubstitution misleads, built cross-validation, Monte Carlo, validation, bootstrap, and rolling-origin resamples with **rsample**, and estimated performance with **tune**.
 
-For a deeper mathematical treatment of bias-variance trade-offs across resampling schemes, read [Chapter 3: A Review of the Predictive Modeling Process](https://bookdown.org/max/FES/resampling.html) in Max Kuhn and Kjell Johnson's *Feature Engineering and Selection*. For rolling-origin time-series cross-validation, see Rob J Hyndman and George Athanasopoulos's [*Forecasting: Principles and Practice*](https://otexts.com/fpp3/tscv.html).
+For more on the bias and variance of resampling schemes, read [Chapter 3: A Review of the Predictive Modeling Process](https://bookdown.org/max/FES/resampling.html) in Max Kuhn and Kjell Johnson's *Feature Engineering and Selection*. For time-series cross-validation, see Rob J Hyndman and George Athanasopoulos's [*Forecasting: Principles and Practice*](https://otexts.com/fpp3/tscv.html).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1129,7 +1206,7 @@ Your answer should look like `https://github.com/your-github-username/resampling
 
 ###
 
-Your finished report demonstrates why resubstitution misleads model selection and how cross-validation uncovers true generalization error and distressed-sale outliers before testing.
+Resubstitution error measures memory, not prediction. Resampling estimates how a model will do on homes it has not seen.
 
 ### Exercise 2
 
@@ -1157,7 +1234,7 @@ Your answer should look like `https://your-github-username.github.io/resampling/
 
 ###
 
-Every tuning and model-comparison tool in the rest of *Tidy Modeling with R* builds directly on `rset` objects from **rsample** and the `fit_resamples()` interface in **tune**.
+Tuning and model comparison in tidymodels build on the same two pieces: a set of resamples from **rsample** and a resampling fit from **tune**.
 
 ## Your Answers
 

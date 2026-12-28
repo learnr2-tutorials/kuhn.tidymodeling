@@ -32,7 +32,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 18: Explaining Models and Predictions](https://www.tmwr.org/explain.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to build model-agnostic explainers with **[DALEXtra](https://modeloriented.github.io/DALEXtra/)**, attribute individual predictions using sequential break-down profiles and Shapley Additive Explanations (SHAP), and summarize overall model behavior with permutation variable importance and partial dependence profiles.
+This tutorial covers [Chapter 18: Explaining Models and Predictions](https://www.tmwr.org/explain.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn to explain a model's individual predictions with break-down and SHAP attributions, and its overall behavior with permutation importance and partial dependence profiles, using **[DALEXtra](https://modeloriented.github.io/DALEXtra/)**. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -70,7 +70,7 @@ analysis_files
 
 ###
 
-Model explanations answer *why* a model makes the predictions it does, whether the model was built for description, hypothesis testing, or prediction. *Global* explanations summarize feature behavior across an entire dataset, whereas *local* explanations explain a prediction for a single observation.
+Model explanations show why a model makes the predictions it does. *Global* explanations summarize a whole dataset, and *local* explanations cover a single observation.
 
 ### Exercise 2
 
@@ -101,15 +101,15 @@ library(discrim)
 
 ###
 
-The **tidymodels** framework delegates post-hoc explanations to specialized packages: **[vip](https://koalaverse.github.io/vip/)** for fast model-based importance, **[lime](https://lime.data-imaginist.com/)** for local surrogate approximations, and **[DALEX](https://modeloriented.github.io/DALEX/)** (connected via **DALEXtra**) for model-agnostic explanations that treat any fitted workflow on equal footing.
+**tidymodels** leaves explanations to other packages, such as **[vip](https://koalaverse.github.io/vip/)** for model-based importance, **[lime](https://lime.data-imaginist.com/)** for local surrogate models, and **[DALEX](https://modeloriented.github.io/DALEX/)**. **DALEXtra** connects **DALEX** to fitted workflows, so it can explain any model the same way.
 
 ## Local explanations for individual homes
 
-A plain linear regression has directly interpretable slopes, yet even a linear model grows opaque once **[recipes](https://recipes.tidymodels.org/)** adds dummy variables, interaction terms, and 20-degree-of-freedom natural splines, while a **[ranger](https://imbs-hl.github.io/ranger/)** random forest captures nonlinearities across hundreds of trees by design. This section trains both models on the `ames` housing data from **[modeldata](https://modeldata.tidymodels.org/)** and asks why each model predicts the price it does for individual Ames homes.
+Once **[recipes](https://recipes.tidymodels.org/)** adds dummy variables, interactions, and splines, even a linear model is hard to read, and a **[ranger](https://imbs-hl.github.io/ranger/)** random forest is harder still. This section fits both to the `ames` data from **[modeldata](https://modeldata.tidymodels.org/)** and explains their predictions for individual homes.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that prepares `ames` by replacing `Sale_Price` with its base-10 logarithm and converting all integer columns to numeric, splits the data 80/20 into `ames_train` and `ames_test` stratified on `Sale_Price` with random seed `502`, and defines `ames_rec` predicting `Sale_Price` from `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, `Latitude`, and `Longitude` (logging `Gr_Liv_Area` in base 10, pooling `Neighborhood` levels below `0.01`, creating dummy variables for nominal predictors, interacting `Gr_Liv_Area` with the `Bldg_Type` indicators, and expanding `Latitude` and `Longitude` into 20-degree-of-freedom natural splines). Print a one-row tibble reporting `train_rows`, `test_rows`, `raw_predictors`, and the count of `derived_columns` produced by prepping and baking `ames_rec`. Render.
+Add a chunk that takes the base-10 log of `Sale_Price` in `ames`. With seed 502, split it 80/20 into `ames_train` and `ames_test`, stratified on `Sale_Price`. Define `ames_rec`, the chapter's recipe that predicts `Sale_Price` from `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, `Latitude`, and `Longitude`. Show the row counts and how many columns the recipe makes. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -117,7 +117,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-explanations-for-individual-homes-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that prepares ames by replacing Sale_Price with its base-10 logarithm and converting all integer columns to numeric, splits the data 80/20 into ames_train and ames_test stratified on Sale_Price with random seed 502, and defines ames_rec predicting Sale_Price from Neighborhood, Gr_Liv_Area, Year_Built, Bldg_Type, Latitude, and Longitude (logging Gr_Liv_Area in base 10, pooling Neighborhood levels below 0.01, creating dummy variables for nominal predictors, interacting Gr_Liv_Area with the Bldg_Type indicators, and expanding Latitude and Longitude into 20-degree-of-freedom natural splines). Print a one-row tibble reporting train_rows, test_rows, raw_predictors, and the count of derived_columns produced by prepping and baking ames_rec. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that takes the base-10 log of Sale_Price in ames. With seed 502, split it 80/20 into ames_train and ames_test, stratified on Sale_Price. Define ames_rec, the chapter's recipe that predicts Sale_Price from Neighborhood, Gr_Liv_Area, Year_Built, Bldg_Type, Latitude, and Longitude. Show the row counts and how many columns the recipe makes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -160,11 +160,11 @@ tibble(
 
 ###
 
-Feature engineering expands just `6` original housing attributes across `2,342` training homes (`588` held out for testing) into `72` derived model-matrix columns. Explaining predictions in terms of the `6` original predictors rather than `72` spline basis functions and interaction columns keeps explanations readable for domain practitioners.
+The recipe turns 6 predictors into 72 model columns. Explaining predictions in terms of the 6 original predictors, not the 72 columns, keeps the explanations readable.
 
 ### Exercise 2
 
-Update that chunk to fit two workflows on `ames_train`: `lm_fit` (an ordinary linear regression paired with `ames_rec`) and `rf_fit` (a 250-tree **ranger** regression random forest with `num.threads = 1` on the six raw predictors, fitted with random seed `1800`). Augment both `ames_train` and `ames_test` with each fitted workflow and summarize `rmse` and `rsq` by `model` and `split`. Render.
+Fit two workflows on `ames_train`: `lm_fit`, a linear regression using `ames_rec`, and `rf_fit`, a 250-tree **ranger** random forest on the six raw predictors, fit with seed 1800 and one thread. Show the RMSE and R-squared of each model on the training and test sets. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -172,7 +172,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-explanations-for-individual-homes-2
 #| echo: false
 learnr2::question(
-  "Update that chunk to fit two workflows on ames_train: lm_fit (an ordinary linear regression paired with ames_rec) and rf_fit (a 250-tree ranger regression random forest with num.threads = 1 on the six raw predictors, fitted with random seed 1800). Augment both ames_train and ames_test with each fitted workflow and summarize rmse and rsq by model and split. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit two workflows on ames_train: lm_fit, a linear regression using ames_rec, and rf_fit, a 250-tree ranger random forest on the six raw predictors, fit with seed 1800 and one thread. Show the RMSE and R-squared of each model on the training and test sets. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -214,13 +214,15 @@ bind_rows(
   )
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-On `ames_train`, `random forest` cuts apparent RMSE nearly in half relative to `lm + interactions` (`0.0367` vs `0.0754`, with $R^2$ of `0.959` vs `0.816`), and it retains a genuine out-of-sample edge on `ames_test` (`0.0705` vs `0.0736` RMSE, `0.851` vs `0.836` $R^2$).
+The random forest's training RMSE is about half the linear model's, but on the test set its edge nearly vanishes, 0.0705 against 0.0736. Training error flatters a flexible model like a random forest.
 
 ### Exercise 3
 
-Update that chunk to plot true `Sale_Price` on the x-axis against predicted `.pred` on the y-axis across `ames_train`, faceted by `model` (`"lm + interactions"` and `"random forest"`), with a dashed gray 45-degree reference line, semi-transparent points (`alpha = 0.2`), a minimal theme, and clear title, subtitle, axis labels, and source caption matching Figure 18.1 of the chapter. Render.
+Plot predicted against true `Sale_Price` on `ames_train`, one panel per model, with a dashed 45-degree line, as in Figure 18.1 of the chapter. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -228,7 +230,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: local-explanations-for-individual-homes-3
 #| echo: false
 learnr2::question(
-  "Update that chunk to plot true Sale_Price on the x-axis against predicted .pred on the y-axis across ames_train, faceted by model (\"lm + interactions\" and \"random forest\"), with a dashed gray 45-degree reference line, semi-transparent points (alpha = 0.2), a minimal theme, and clear title, subtitle, axis labels, and source caption matching Figure 18.1 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot predicted against true Sale_Price on ames_train, one panel per model, with a dashed 45-degree line, as in Figure 18.1 of the chapter. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -262,11 +264,11 @@ bind_rows(
 
 ###
 
-Both models center cleanly along the 45-degree identity line around $\log_{10}(\text{price}) \approx 5.2$ (about \$160,000), while `lm + interactions` shows wider vertical scatter on lower-value properties below `4.8` (\$63,000).
+Both models track the 45-degree line, but the linear model scatters more for cheaper homes, below a log price of 4.8, or about \$63,000.
 
 ### Exercise 4
 
-Replace the plot in that chunk so that, using random seed `1800`, you draw a 500-row background sample `ames_bg` from `ames_train` (keeping explainer coalition evaluations fast), select the six raw predictors into `vip_bg`, and build model-agnostic **DALEXtra** explainers `explainer_lm` (labeled `"lm + interactions"`) and `explainer_rf` (labeled `"random forest"`) with `verbose = FALSE`. Print a summary table of `model`, `bg_rows`, `mean_pred`, and `bg_rmse` computed from each explainer's stored predictions and residuals. Render.
+With seed 1800, sample 500 rows of `ames_train` as background data. On the six raw predictors of that sample, build **DALEXtra** explainers `explainer_lm` and `explainer_rf`, labeled "lm + interactions" and "random forest", with no progress messages. Show each explainer's rows, mean prediction, and RMSE. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -274,7 +276,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-explanations-for-individual-homes-4
 #| echo: false
 learnr2::question(
-  "Replace the plot in that chunk so that, using random seed 1800, you draw a 500-row background sample ames_bg from ames_train (keeping explainer coalition evaluations fast), select the six raw predictors into vip_bg, and build model-agnostic DALEXtra explainers explainer_lm (labeled \"lm + interactions\") and explainer_rf (labeled \"random forest\") with verbose = FALSE. Print a summary table of model, bg_rows, mean_pred, and bg_rmse computed from each explainer's stored predictions and residuals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1800, sample 500 rows of ames_train as background data. On the six raw predictors of that sample, build DALEXtra explainers explainer_lm and explainer_rf, labeled \"lm + interactions\" and \"random forest\", with no progress messages. Show each explainer's rows, mean prediction, and RMSE. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -323,11 +325,11 @@ tibble(
 
 ###
 
-Calling `explain_tidymodels()` wraps any fitted workflow together with raw predictor columns (`vip_bg`) and true outcomes so that every **DALEX** diagnostic—whether local or global—measures attributions on the `6` original predictors around a common background mean prediction of `5.21` (\$162,000).
+An explainer wraps a fitted workflow with the raw predictor columns and the true outcomes. Every **DALEX** explanation then works on the 6 original predictors, around a mean prediction of 5.21, about \$162,000.
 
 ### Exercise 5
 
-Update that chunk to select the six predictors across all of `ames_train` as `vip_train`, extract the chapter's two case-study properties—`duplex` at row `120` of `vip_train` and `big_house` at row `1269`—and print a two-row comparison showing `property`, `row_id`, true `Sale_Price`, `lm_pred`, `rf_pred`, and the six predictor values. Render.
+Select the six predictors for all of `ames_train`. Pull out the chapter's two example homes, `duplex` at row 120 and `big_house` at row 1269. Show each home's true price, both models' predictions, and its predictor values. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -335,7 +337,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-explanations-for-individual-homes-5
 #| echo: false
 learnr2::question(
-  "Update that chunk to select the six predictors across all of ames_train as vip_train, extract the chapter's two case-study properties - duplex at row 120 of vip_train and big_house at row 1269 - and print a two-row comparison showing property, row_id, true Sale_Price, lm_pred, rf_pred, and the six predictor values. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Select the six predictors for all of ames_train. Pull out the chapter's two example homes, duplex at row 120 and big_house at row 1269. Show each home's true price, both models' predictions, and its predictor values. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -373,11 +375,11 @@ bind_rows(
 
 ###
 
-Row `120` is a 1949 North Ames duplex with `1,040` square feet that sold for `4.95` (\$89,125) and receives predictions of `5.00` (`lm_fit`) and `4.97` (`rf_fit`). Row `1269` is a 2002 Gilbert single-family home with `2,267` square feet that sold for `5.30` (\$199,500) and receives predictions of `5.35` and `5.34`.
+`duplex` is a 1949 duplex in North Ames that sold for \$89,125. `big_house` is a newer, larger single-family home in Gilbert that sold for \$199,500.
 
 ### Exercise 6
 
-Update that chunk to compute a sequential break-down explanation `lm_breakdown` for `duplex` using `explainer_lm` and display its `variable`, `contribution`, and `cumulative` columns as a tibble. Render.
+Compute a break-down explanation of `duplex` from `explainer_lm`, as `lm_breakdown`. Show each variable's contribution and the running total. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -385,7 +387,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-explanations-for-individual-homes-6
 #| echo: false
 learnr2::question(
-  "Update that chunk to compute a sequential break-down explanation lm_breakdown for duplex using explainer_lm and display its variable, contribution, and cumulative columns as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compute a break-down explanation of duplex from explainer_lm, as lm_breakdown. Show each variable's contribution and the running total. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -404,11 +406,11 @@ as_tibble(lm_breakdown) |>
 
 ###
 
-Starting from the background `intercept` of `5.21`, `predict_parts()` steps down to `prediction = 5.00` chiefly through `Bldg_Type = Duplex` (`-0.0776`), `Gr_Liv_Area = 1040` (`-0.0481`), `Longitude = -93.608903` (`-0.0429`), and `Year_Built = 1949` (`-0.0382`). Because `explain_tidymodels()` wraps the full workflow, the `-0.0429` shift for `Longitude` automatically pools all 20 natural-spline basis terms into one number for the original coordinate.
+A break-down starts from the mean prediction, 5.21, and adds one feature at a time until it reaches this home's prediction, 5.00. Because the explainer wraps the whole workflow, the 20 spline terms for `Longitude` add up to one contribution.
 
 ### Exercise 7
 
-Sequential break-down attributions depend on the order in which features are conditioned on whenever a model has interactions or nonlinear trees. Update that chunk to compute the default break-down `rf_breakdown` for `duplex` under `explainer_rf`, recompute `rf_breakdown_reordered` using the feature `order` from `lm_breakdown$variable_name`, and join the six feature rows to compare `default_contrib`, `lm_order_contrib`, and their difference `diff`. Render.
+Compute a break-down of `duplex` from `explainer_rf`, once in the default order and once in the feature order of `lm_breakdown`. Show each feature's contribution under both orders and the difference. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -416,7 +418,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-explanations-for-individual-homes-7
 #| echo: false
 learnr2::question(
-  "Sequential break-down attributions depend on the order in which features are conditioned on whenever a model has interactions or nonlinear trees. Update that chunk to compute the default break-down rf_breakdown for duplex under explainer_rf, recompute rf_breakdown_reordered using the feature order from lm_breakdown$variable_name, and join the six feature rows to compare default_contrib, lm_order_contrib, and their difference diff. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compute a break-down of duplex from explainer_rf, once in the default order and once in the feature order of lm_breakdown. Show each feature's contribution under both orders and the difference. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -449,11 +451,11 @@ as_tibble(rf_breakdown) |>
 
 ###
 
-Simply evaluating `explainer_rf` in the linear model's feature order deepens `Year_Built`'s penalty by `-0.0280` (from `-0.0736` to `-0.102`) while cutting `Longitude`'s penalty in half by `+0.0185` (from `-0.0372` to `-0.0186`), even though both sequences sum to the exact same `4.97` prediction.
+When a model has interactions or is built from trees, a break-down depends on the order of the features. In the linear model's order, the penalty for `Year_Built` grows from -0.0736 to -0.102, though the prediction stays 4.97.
 
 ### Exercise 8
 
-Shapley Additive Explanations (SHAP) eliminate arbitrary ordering effects by averaging marginal contributions over random feature coalitions. Update that chunk to compute SHAP attributions `shap_duplex` for `duplex` under `explainer_rf` using `B = 10` random orderings with random seed `1801`, and print a summary of `mean_val` and `sd_val` by `variable` sorted from largest to smallest absolute mean contribution. Render.
+Compute SHAP attributions for `duplex` from `explainer_rf`, as `shap_duplex`, with 10 random orderings and seed 1801. Show each variable's mean and standard deviation, largest absolute mean first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -461,7 +463,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-explanations-for-individual-homes-8
 #| echo: false
 learnr2::question(
-  "Shapley Additive Explanations (SHAP) eliminate arbitrary ordering effects by averaging marginal contributions over random feature coalitions. Update that chunk to compute SHAP attributions shap_duplex for duplex under explainer_rf using B = 10 random orderings with random seed 1801, and print a summary of mean_val and sd_val by variable sorted from largest to smallest absolute mean contribution. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compute SHAP attributions for duplex from explainer_rf, as shap_duplex, with 10 random orderings and seed 1801. Show each variable's mean and standard deviation, largest absolute mean first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -491,19 +493,44 @@ as_tibble(shap_duplex) |>
 
 ###
 
-Averaged over `10` random coalitions, `Year_Built = 1949` (`-0.0915`, SD `0.0123`) and `Gr_Liv_Area = 1040` (`-0.0688`, SD `0.00210`) pull the duplex's predicted price down most strongly, followed by `Longitude = -93.61` (`-0.0332`) and `Bldg_Type = Duplex` (`-0.0316`), while `Neighborhood = North_Ames` is nearly neutral (`+0.00366`).
+SHAP, short for Shapley Additive Explanations, averages each feature's contribution over many random orderings, so no single order decides the answer. Averaged over 10 orderings, `Year_Built` and `Gr_Liv_Area` pull the duplex's price down the most.
 
 ### Exercise 9
 
-Update that chunk to compute SHAP attributions `shap_house` for `big_house` (the 2002 Gilbert single-family home) under `explainer_rf` using `B = 10` random orderings with random seed `1802`, and print `mean_val` and `sd_val` by `variable` sorted by descending absolute mean contribution. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, how does a SHAP explanation differ from a break-down explanation?
 
 ```{r}
 #| label: local-explanations-for-individual-homes-9
 #| echo: false
 learnr2::question(
-  "Update that chunk to compute SHAP attributions shap_house for big_house (the 2002 Gilbert single-family home) under explainer_rf using B = 10 random orderings with random seed 1802, and print mean_val and sd_val by variable sorted by descending absolute mean contribution. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, how does a SHAP explanation differ from a break-down explanation?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+A break-down adds features one at a time in a single order, so its contributions can change when the order changes. SHAP averages the contributions over many random orderings, so no one order decides the result.
+
+###
+
+Shapley values come from cooperative game theory, where they split a team's payoff fairly among its players. Here the players are the features, and the payoff is the prediction.
+
+### Exercise 10
+
+Compute SHAP attributions for `big_house` from `explainer_rf`, as `shap_house`, with 10 random orderings and seed 1802. Show each variable's mean and standard deviation, largest absolute mean first. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: local-explanations-for-individual-homes-10
+#| echo: false
+learnr2::question(
+  "Compute SHAP attributions for big_house from explainer_rf, as shap_house, with 10 random orderings and seed 1802. Show each variable's mean and standard deviation, largest absolute mean first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -512,7 +539,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: local-explanations-for-individual-homes-9-answer
+#| label: local-explanations-for-individual-homes-10-answer
 #| echo: true
 set.seed(1802)
 shap_house <- predict_parts(
@@ -533,19 +560,19 @@ as_tibble(shap_house) |>
 
 ###
 
-For the newer, larger Gilbert home, the same two dominant features reverse sign: `Gr_Liv_Area = 2267` boosts predicted $\log_{10}$ price by `+0.101` (about 26% higher dollar price) and `Year_Built = 2002` adds `+0.0314`, while `Neighborhood = Gilbert` trims `-0.0165`.
+For the newer, larger Gilbert home, the same two features push the price up instead. `Gr_Liv_Area` adds 0.101 to the predicted log price, about 26% more in dollars.
 
-### Exercise 10
+### Exercise 11
 
-Update that chunk to create an exploratory SHAP plot for `shap_duplex` matching Figure 18.2 of the chapter: reorder `variable` by absolute mean `contribution`, draw semi-transparent bars (`alpha = 0.5`) at each feature's mean contribution alongside horizontal boxplots (`width = 0.5`) of the 10 coalition contributions, color by `mean_val > 0` using the discrete viridis scale, hide the legend, and omit the y-axis label. Render.
+Plot `shap_duplex` as in Figure 18.2 of the chapter, with a bar at each feature's mean contribution and a boxplot of its 10 contributions, colored by sign. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: local-explanations-for-individual-homes-10
+#| label: local-explanations-for-individual-homes-11
 #| echo: false
 learnr2::question(
-  "Update that chunk to create an exploratory SHAP plot for shap_duplex matching Figure 18.2 of the chapter: reorder variable by absolute mean contribution, draw semi-transparent bars (alpha = 0.5) at each feature's mean contribution alongside horizontal boxplots (width = 0.5) of the 10 coalition contributions, color by mean_val > 0 using the discrete viridis scale, hide the legend, and omit the y-axis label. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot shap_duplex as in Figure 18.2 of the chapter, with a bar at each feature's mean contribution and a boxplot of its 10 contributions, colored by sign. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -556,7 +583,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: local-explanations-for-individual-homes-10-answer
+#| label: local-explanations-for-individual-homes-11-answer
 #| echo: true
 #| fig-alt: "Horizontal bar and boxplot chart of random forest SHAP attributions across 10 coalitions for a 1949 North Ames duplex. Five features push log10 sale price below the mean, led by Year_Built = 1949 (-0.0915) and Gr_Liv_Area = 1040 (-0.0688), while only Neighborhood = North_Ames sits slightly above zero (+0.00366)."
 as_tibble(shap_duplex) |>
@@ -576,19 +603,19 @@ as_tibble(shap_duplex) |>
 
 ###
 
-Overlaying coalition boxplots on the mean SHAP bars shows attribution uncertainty directly: `Gr_Liv_Area = 1040` barely varies across feature orderings (tight box around `-0.0688`), whereas `Longitude = -93.61` and `Year_Built = 1949` interact more with other predictors and span wider ranges.
+The boxplots show how much each contribution varies across orderings. `Gr_Liv_Area` barely moves, but `Longitude` and `Year_Built` interact more with other predictors and spread wider.
 
-### Exercise 11
+### Exercise 12
 
-Polish that SHAP visualization into a publication-quality two-panel comparison combining `shap_duplex` (`"1949 North Ames Duplex"`) and `shap_house` (`"2002 Gilbert Single-Family Home"`), faceted by property with free y-scales, a dashed vertical zero line, a minimal theme, and informative title, subtitle, x-axis label, and source caption. Render.
+Improve the plot. Show `shap_duplex` and `shap_house` side by side, one panel per home, with a dashed line at zero. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: local-explanations-for-individual-homes-11
+#| label: local-explanations-for-individual-homes-12
 #| echo: false
 learnr2::question(
-  "Polish that SHAP visualization into a publication-quality two-panel comparison combining shap_duplex (\"1949 North Ames Duplex\") and shap_house (\"2002 Gilbert Single-Family Home\"), faceted by property with free y-scales, a dashed vertical zero line, a minimal theme, and informative title, subtitle, x-axis label, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Show shap_duplex and shap_house side by side, one panel per home, with a dashed line at zero. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -599,7 +626,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: local-explanations-for-individual-homes-11-answer
+#| label: local-explanations-for-individual-homes-12-answer
 #| echo: true
 #| fig-alt: "Two-panel faceted bar-and-boxplot chart comparing random forest SHAP attributions for a 1949 North Ames duplex and a 2002 Gilbert single-family home across 10 feature coalitions. Living area and construction year dominate both explanations in opposite directions, subtracting -0.0688 and -0.0915 log10 USD for the older 1,040 sq ft duplex while adding +0.101 and +0.0314 log10 USD for the newer 2,267 sq ft Gilbert home."
 bind_rows(
@@ -631,9 +658,34 @@ bind_rows(
 
 ###
 
-Side-by-side SHAP panels show why local explanations are indispensable for nonlinear ensembles: the same two predictors (`Gr_Liv_Area` and `Year_Built`) govern both predictions, yet their magnitudes, signs, and coalition spread depend strongly on each home's specific characteristics.
+The same two predictors, `Gr_Liv_Area` and `Year_Built`, drive both predictions. Their size and sign depend on each home, which is what a local explanation reveals.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: local-explanations-for-individual-homes-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows random forest SHAP attributions for two homes, one per panel. Living area and construction year matter most in both, pulling the 1949 duplex's predicted price down and pushing the 2002 Gilbert home's up.
+
+###
+
+A home's SHAP values add up to the gap between its prediction and the mean prediction. That is what makes them an *additive* explanation.
+
+### Exercise 14
 
 Commit your changes to `analysis.qmd` with a clear message and push to GitHub:
 
@@ -644,7 +696,7 @@ Add local break-down and SHAP explanations for Ames homes
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: local-explanations-for-individual-homes-12
+#| label: local-explanations-for-individual-homes-14
 #| echo: false
 learnr2::question(
   "Commit your changes to analysis.qmd with a clear message and push to GitHub: Add local break-down and SHAP explanations for Ames homes In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -662,15 +714,15 @@ e4f5g6h Initial setup and package loading
 
 ###
 
-Local explanations explain one row at a time. Next, we zoom out to ask which features drive predictions across the entire dataset and how average predictions evolve across a feature's range.
+Local explanations cover one row at a time. A global explanation instead asks which features matter most across the whole dataset.
 
 ## Global explanations and partial dependence profiles
 
-Global model explanations measure which predictors matter most in aggregate—either by permuting each column and recording how steeply model error rises, or by averaging individual *ceteris paribus* curves into partial dependence profiles (PDPs). This section compares global feature importance and PDPs on `ames`, then applies the exact same model-agnostic workflow to multiclass dry-bean classification with **beans** and **[klaR](https://cran.r-project.org/package=klaR)**.
+Global explanations measure which predictors matter most across a whole dataset. This section uses permutation importance and partial dependence profiles on `ames`, then on the dry bean data from **beans** with a **[klaR](https://cran.r-project.org/package=klaR)** classifier.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that computes permutation-based variable importance `vip_lm` (with random seed `1803`) and `vip_rf` (with random seed `1804`) from `explainer_lm` and `explainer_rf` using root-mean-square-error loss and `B = 5` permutations. Filter out `"_baseline_"`, average `dropout_loss` by `label` and `variable`, pivot wider by `label`, and compute `lm_drop_increase` and `rf_drop_increase` above each model's unpermuted `"_full_model_"` RMSE, sorted by descending `rf_drop_increase`. Render.
+Start a new chunk that computes permutation importance for both explainers, with RMSE as the loss and 5 permutations, using seed 1803 for `vip_lm` and 1804 for `vip_rf`. Show how much shuffling each predictor raises each model's RMSE, largest rise for the random forest first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -678,7 +730,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: global-explanations-and-partial-dependence-profiles-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that computes permutation-based variable importance vip_lm (with random seed 1803) and vip_rf (with random seed 1804) from explainer_lm and explainer_rf using root-mean-square-error loss and B = 5 permutations. Filter out \"_baseline_\", average dropout_loss by label and variable, pivot wider by label, and compute lm_drop_increase and rf_drop_increase above each model's unpermuted \"_full_model_\" RMSE, sorted by descending rf_drop_increase. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that computes permutation importance for both explainers, with RMSE as the loss and 5 permutations, using seed 1803 for vip_lm and 1804 for vip_rf. Show how much shuffling each predictor raises each model's RMSE, largest rise for the random forest first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -707,11 +759,11 @@ bind_rows(as_tibble(vip_lm), as_tibble(vip_rf)) |>
 
 ###
 
-Shuffling `Year_Built` or `Gr_Liv_Area` more than triples `random forest` RMSE from its `0.0390` baseline to `0.129` (`+0.0903` and `+0.0898`), whereas shuffling `Bldg_Type` raises RMSE by only `+0.0122` (to `0.0512`).
+Permutation importance shuffles one predictor at a time and measures how much worse the model gets. Shuffling `Year_Built` or `Gr_Liv_Area` raises the random forest's RMSE from 0.0390 to 0.129.
 
 ### Exercise 2
 
-Update that chunk to exclude `"_full_model_"` and `"_baseline_"`, compute each predictor's RMSE increase above `"_full_model_"`, rank predictors from `1` (most important) to `6` within each model, and calculate each predictor's share `prop_importance` of its model's total RMSE increase, arranged by `random forest` rank. Render.
+Rank the six predictors within each model, from 1 for the most important, and show each one's share of its model's total RMSE increase, in random forest rank order. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -719,7 +771,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: global-explanations-and-partial-dependence-profiles-2
 #| echo: false
 learnr2::question(
-  "Update that chunk to exclude \"_full_model_\" and \"_baseline_\", compute each predictor's RMSE increase above \"_full_model_\", rank predictors from 1 (most important) to 6 within each model, and calculate each predictor's share prop_importance of its model's total RMSE increase, arranged by random forest rank. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Rank the six predictors within each model, from 1 for the most important, and show each one's share of its model's total RMSE increase, in random forest rank order. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -750,11 +802,11 @@ bind_rows(as_tibble(vip_lm), as_tibble(vip_rf)) |>
 
 ###
 
-Both models agree that `Gr_Liv_Area` accounts for roughly a third of total permutation importance (`0.332` in `lm + interactions` and `0.309` in `random forest`), yet they diverge sharply on `Neighborhood`: it ranks `#2` (`0.254` share) in the linear model with dummy indicators versus `#5` (`0.088` share) in the random forest, which captures spatial price structure directly via `Longitude` and `Latitude` splits.
+Both models give `Gr_Liv_Area` about a third of the total importance. They differ on `Neighborhood`, second in the linear model but fifth in the random forest, which can use `Longitude` and `Latitude` directly.
 
 ### Exercise 3
 
-Update that chunk to plot `vip_lm` and `vip_rf` side by side matching Figure 18.4 of the chapter: draw a dashed vertical line at each model's `"_full_model_"` RMSE, plot horizontal boxplots of `dropout_loss` across the 5 permutations for the six predictors ordered by `dropout_loss`, facet by `label`, apply a minimal theme with no legend, and add descriptive title, subtitle, axis labels, and caption. Render.
+Plot `vip_lm` and `vip_rf` side by side, as in Figure 18.4 of the chapter, with a dashed line at each model's full RMSE. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -762,7 +814,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: global-explanations-and-partial-dependence-profiles-3
 #| echo: false
 learnr2::question(
-  "Update that chunk to plot vip_lm and vip_rf side by side matching Figure 18.4 of the chapter: draw a dashed vertical line at each model's \"_full_model_\" RMSE, plot horizontal boxplots of dropout_loss across the 5 permutations for the six predictors ordered by dropout_loss, facet by label, apply a minimal theme with no legend, and add descriptive title, subtitle, axis labels, and caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot vip_lm and vip_rf side by side, as in Figure 18.4 of the chapter, with a dashed line at each model's full RMSE. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -809,11 +861,11 @@ full_vip |>
 
 ###
 
-Distance to the right of each dashed baseline visualizes how much predictive accuracy collapses when a feature's link to `Sale_Price` is broken by shuffling.
+The farther a box sits to the right of its dashed line, the more the model loses when that predictor's link to `Sale_Price` is broken.
 
 ### Exercise 4
 
-Global explanations can also be built from the bottom up by averaging individual *ceteris paribus* (ICE) curves into a partial dependence profile. Replace the plot in that chunk so that, with random seed `1805`, you compute `pdp_age` for `Year_Built` across `N = 250` observations under `explainer_rf` and summarize `min_year`, `max_year`, and the aggregated predicted $\log_{10}$ price (`_yhat_` in `pdp_age$agr_profiles`) at `min_year`, near `1950`, near `1960`, and at `max_year`. Render.
+With seed 1805, compute a partial dependence profile, `pdp_age`, for `Year_Built` from `explainer_rf` over 250 homes. Show the predicted log price at the earliest year, near 1950, near 1960, and at the latest year. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -821,7 +873,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: global-explanations-and-partial-dependence-profiles-4
 #| echo: false
 learnr2::question(
-  "Global explanations can also be built from the bottom up by averaging individual ceteris paribus (ICE) curves into a partial dependence profile. Replace the plot in that chunk so that, with random seed 1805, you compute pdp_age for Year_Built across N = 250 observations under explainer_rf and summarize min_year, max_year, and the aggregated predicted log10 price (_yhat_ in pdp_age$agr_profiles) at min_year, near 1950, near 1960, and at max_year. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1805, compute a partial dependence profile, pdp_age, for Year_Built from explainer_rf over 250 homes. Show the predicted log price at the earliest year, near 1950, near 1960, and at the latest year. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -848,11 +900,11 @@ as_tibble(pdp_age$agr_profiles) |>
 
 ###
 
-Across homes built between `1880` and `1950`, the random forest's average predicted $\log_{10}$ sale price barely budges from `5.11` to `5.14`, then inflects upward past `1960` (`5.17`) to reach `5.31` by `2009`—a nonlinear threshold effect a single linear slope cannot represent.
+A partial dependence profile averages *ceteris paribus* curves, which show how one home's prediction changes as only `Year_Built` changes. The average is nearly flat until 1950, then climbs to 5.31 by 2009.
 
 ### Exercise 5
 
-Update that chunk to plot `pdp_age` matching Figure 18.5 of the chapter: draw the `250` individual *ceteris paribus* profiles from `pdp_age$cp_profiles` as faint gray lines (`alpha = 0.08`) grouped by `_ids_`, overlay the aggregated partial dependence curve from `pdp_age$agr_profiles` in `"midnightblue"` (`linewidth = 1.2`), apply a minimal theme, and label the title, subtitle, axes, and caption. Render.
+Plot `pdp_age` as in Figure 18.5 of the chapter, with the 250 individual profiles as faint gray lines behind the average curve. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -860,7 +912,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: global-explanations-and-partial-dependence-profiles-5
 #| echo: false
 learnr2::question(
-  "Update that chunk to plot pdp_age matching Figure 18.5 of the chapter: draw the 250 individual ceteris paribus profiles from pdp_age$cp_profiles as faint gray lines (alpha = 0.08) grouped by _ids_, overlay the aggregated partial dependence curve from pdp_age$agr_profiles in \"midnightblue\" (linewidth = 1.2), apply a minimal theme, and label the title, subtitle, axes, and caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot pdp_age as in Figure 18.5 of the chapter, with the 250 individual profiles as faint gray lines behind the average curve. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -896,11 +948,11 @@ as_tibble(pdp_age$agr_profiles) |>
 
 ###
 
-Plotting individual ICE trajectories behind the mean PDP verifies whether the average curve reflects genuine behavior across homes: almost every gray trajectory shares the same flat pre-1950 shelf and post-1960 rise, shifted vertically by each home's size and location.
+The gray lines show whether the average curve describes real homes. Almost every one shares the flat shelf before 1950 and the rise after 1960, shifted up or down by each home's size and location.
 
 ### Exercise 6
 
-Replace the plot in that chunk so that, with random seed `1806`, you compute grouped partial dependence profiles `pdp_liv` for `Gr_Liv_Area` grouped by `Bldg_Type` across `N = 300` homes under `explainer_rf`, join the per-type profile counts from `pdp_liv$cp_profiles`, and report `Bldg_Type`, `n_homes`, `pred_min_area`, `pred_max_area`, and `gain` (`pred_max_area - pred_min_area`), sorted by descending `pred_max_area`. Render.
+With seed 1806, compute partial dependence profiles for `Gr_Liv_Area` from `explainer_rf`, grouped by `Bldg_Type`, over 300 homes, as `pdp_liv`. For each building type, show the number of homes, the predicted price at the smallest and largest areas, and the gain between them. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -908,7 +960,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: global-explanations-and-partial-dependence-profiles-6
 #| echo: false
 learnr2::question(
-  "Replace the plot in that chunk so that, with random seed 1806, you compute grouped partial dependence profiles pdp_liv for Gr_Liv_Area grouped by Bldg_Type across N = 300 homes under explainer_rf, join the per-type profile counts from pdp_liv$cp_profiles, and report Bldg_Type, n_homes, pred_min_area, pred_max_area, and gain (pred_max_area - pred_min_area), sorted by descending pred_max_area. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1806, compute partial dependence profiles for Gr_Liv_Area from explainer_rf, grouped by Bldg_Type, over 300 homes, as pdp_liv. For each building type, show the number of homes, the predicted price at the smallest and largest areas, and the gain between them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -947,11 +999,11 @@ as_tibble(pdp_liv$agr_profiles) |>
 
 ###
 
-Every building type gains between `0.246` (`Duplex`) and `0.362` (`TwoFmCon`) $\log_{10}$ USD from smallest to largest living area (`0.349` for `OneFam`), while `OneFam` accounts for `250` of the `300` sampled homes versus just `4` for `TwoFmCon` and `9` for `Duplex`.
+Every building type's predicted price rises with living area. But 250 of the 300 sampled homes are single-family, so the profiles for the other types rest on few homes.
 
 ### Exercise 7
 
-Update that chunk to plot `pdp_liv` faceted by `Bldg_Type` on a base-10 logarithmic x-axis with comma tick labels matching Figure 18.7 of the chapter: draw gray individual *ceteris paribus* trajectories beneath each building type's colored partial dependence curve (`"Dark2"` palette, legend hidden), apply a minimal theme, and include clear title, subtitle, axis labels, and caption. Render.
+Plot `pdp_liv` as in Figure 18.7 of the chapter, one panel per building type, with living area on a log scale and the individual profiles in gray behind each type's average curve. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -959,7 +1011,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: global-explanations-and-partial-dependence-profiles-7
 #| echo: false
 learnr2::question(
-  "Update that chunk to plot pdp_liv faceted by Bldg_Type on a base-10 logarithmic x-axis with comma tick labels matching Figure 18.7 of the chapter: draw gray individual ceteris paribus trajectories beneath each building type's colored partial dependence curve (\"Dark2\" palette, legend hidden), apply a minimal theme, and include clear title, subtitle, axis labels, and caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot pdp_liv as in Figure 18.7 of the chapter, one panel per building type, with living area on a log scale and the individual profiles in gray behind each type's average curve. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -999,11 +1051,11 @@ as_tibble(pdp_liv$agr_profiles) |>
 
 ###
 
-Faceting grouped PDPs exposes two facts simultaneously: predicted price climbs most steeply between `1,000` and `3,000` square feet across all five home types, and subgroup averages for `TwoFmCon` (`4` homes) and `Duplex` (`9` homes) rest on thin support compared with `OneFam` (`250` homes).
+Predicted price climbs most steeply between 1,000 and 3,000 square feet for all five building types. The sparse gray lines in the `Duplex` and `TwoFmCon` panels show how few homes support those curves.
 
 ### Exercise 8
 
-Now apply model-agnostic explanations to a multiclass dimensionality-reduction pipeline on `beans` (`13,611` dry bean grains across 7 varieties and 16 morphological measurements), revisiting Section 18.5 (*Back to Beans!*). Replace the code in that chunk so that, with random seed `1601`, you split `beans` 75/25 stratified on `class` into `bean_train` and `bean_test`, fit `rda_fit` combining a Yeo-Johnson transformation, normalization, 5-component PCA, and a regularized discriminant analysis classifier (`frac_common_cov = 0.5`, `frac_identity = 0.5`, **klaR** engine), and print `train_n`, `test_n`, `test_acc`, and multiclass `test_roc_auc` on `bean_test`. Render.
+Replace the code in that chunk. With seed 1601, split `beans` 75/25 into `bean_train` and `bean_test`, stratified on `class`. Fit `rda_fit`, a regularized discriminant analysis on 5 principal components of the transformed, normalized predictors, with both regularization fractions at 0.5. Show the test accuracy and ROC AUC. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1011,7 +1063,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: global-explanations-and-partial-dependence-profiles-8
 #| echo: false
 learnr2::question(
-  "Now apply model-agnostic explanations to a multiclass dimensionality-reduction pipeline on beans (13,611 dry bean grains across 7 varieties and 16 morphological measurements), revisiting Section 18.5 (Back to Beans!). Replace the code in that chunk so that, with random seed 1601, you split beans 75/25 stratified on class into bean_train and bean_test, fit rda_fit combining a Yeo-Johnson transformation, normalization, 5-component PCA, and a regularized discriminant analysis classifier (frac_common_cov = 0.5, frac_identity = 0.5, klaR engine), and print train_n, test_n, test_acc, and multiclass test_roc_auc on bean_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk. With seed 1601, split beans 75/25 into bean_train and bean_test, stratified on class. Fit rda_fit, a regularized discriminant analysis on 5 principal components of the transformed, normalized predictors, with both regularization fractions at 0.5. Show the test accuracy and ROC AUC. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1053,13 +1105,15 @@ tibble(
 )
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Compressing all `16` correlated morphology predictors into `5` orthogonal principal components before regularized discriminant analysis achieves `0.905` accuracy and `0.994` multiclass ROC AUC across `3,405` test beans, yet the PCA projection obscures which original morphology measurements drive those classifications.
+`beans` measures 16 shape features of 13,611 dry beans. The model reaches 0.905 test accuracy, but the principal components hide which original measurements drive it.
 
 ### Exercise 9
 
-Update that chunk so that, with random seed `1807`, you draw a stratified background sample `bean_bg` of `50` beans per variety (`350` beans total) from `bean_train`, build a **DALEXtra** explainer for `rda_fit` labeled `"RDA"` on the `16` raw morphology columns (`verbose = FALSE`), compute global permutation importance `vip_beans` with `B = 5` permutations, and print all `17` non-baseline rows (`mean_loss` and `sd_loss` by `variable`) sorted from highest to lowest `mean_loss`. Render.
+With seed 1807, sample 50 beans of each variety from `bean_train`. Build an explainer for `rda_fit`, labeled "RDA", on the 16 raw measurements, with no progress messages. Compute permutation importance, `vip_beans`, with 5 permutations, and show each variable's mean and standard deviation of loss, highest first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1067,7 +1121,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: global-explanations-and-partial-dependence-profiles-9
 #| echo: false
 learnr2::question(
-  "Update that chunk so that, with random seed 1807, you draw a stratified background sample bean_bg of 50 beans per variety (350 beans total) from bean_train, build a DALEXtra explainer for rda_fit labeled \"RDA\" on the 16 raw morphology columns (verbose = FALSE), compute global permutation importance vip_beans with B = 5 permutations, and print all 17 non-baseline rows (mean_loss and sd_loss by variable) sorted from highest to lowest mean_loss. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1807, sample 50 beans of each variety from bean_train. Build an explainer for rda_fit, labeled \"RDA\", on the 16 raw measurements, with no progress messages. Compute permutation importance, vip_beans, with 5 permutations, and show each variable's mean and standard deviation of loss, highest first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1103,11 +1157,11 @@ as_tibble(vip_beans) |>
 
 ###
 
-Permuting original predictors before the recipe's PCA step propagates each shuffle through all `5` principal components: `shape_factor_1` (`127.`, SD `3.11`) and `shape_factor_4` (`127.`, SD `7.69`) inflate multiclass cross-entropy loss most sharply above the `78.7` `"_full_model_"` baseline, followed by `minor_axis_length` (`120.`) and `roundness` (`109.`), whereas `extent` (`78.9`) contributes almost nothing.
+Shuffling an original measurement passes through the PCA step into every component, so the explainer still credits the raw measurements. `shape_factor_1` and `shape_factor_4` raise the loss most, to 127 from a baseline of 78.7.
 
 ### Exercise 10
 
-Update that chunk to make an exploratory horizontal boxplot chart of `vip_beans` matching Figure 18.8 of the chapter: draw a dashed vertical line at the `"_full_model_"` cross-entropy loss and plot horizontal boxplots of `dropout_loss` for the `16` predictors ordered by `dropout_loss`. Render.
+Plot `vip_beans` as in Figure 18.8 of the chapter, with a boxplot of loss for each of the 16 predictors and a dashed line at the full model's loss. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1115,7 +1169,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: global-explanations-and-partial-dependence-profiles-10
 #| echo: false
 learnr2::question(
-  "Update that chunk to make an exploratory horizontal boxplot chart of vip_beans matching Figure 18.8 of the chapter: draw a dashed vertical line at the \"_full_model_\" cross-entropy loss and plot horizontal boxplots of dropout_loss for the 16 predictors ordered by dropout_loss. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot vip_beans as in Figure 18.8 of the chapter, with a boxplot of loss for each of the 16 predictors and a dashed line at the full model's loss. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1150,11 +1204,11 @@ as_tibble(vip_beans) |>
 
 ###
 
-Shape factor 4 measures solidity relative to an ideal ellipse, $\text{SF4} = A / [\pi (L/2)(l/2)]$, while shape factor 1 relates major axis length to grain area—confirming that geometric shape ratios outweigh bounding-box `extent` when separating the seven bean varieties.
+Shape factor 4 compares a bean's area to that of an ideal ellipse, and shape factor 1 relates its major axis length to its area. Shape ratios like these separate the varieties far better than `extent`.
 
 ### Exercise 11
 
-Polish the `vip_beans` global explanation chart for publication: convert snake-case predictor names to Title Case (`"Shape Factor 1"`, `"Minor Axis Length"`), format the x-axis with commas, apply a minimal theme, and add a clear title, a subtitle naming the top morphology drivers (`Shape Factor 1`, `Shape Factor 4`, `Minor Axis Length`, and `Roundness`) versus the `78.7` full-model cross-entropy baseline, an informative x-axis label, and a source caption crediting Koklu and Ozkan (2020) via `beans::beans`. Render.
+Improve the plot. Turn the variable names into readable labels and use commas on the x-axis. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1162,7 +1216,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: global-explanations-and-partial-dependence-profiles-11
 #| echo: false
 learnr2::question(
-  "Polish the vip_beans global explanation chart for publication: convert snake-case predictor names to Title Case (\"Shape Factor 1\", \"Minor Axis Length\"), format the x-axis with commas, apply a minimal theme, and add a clear title, a subtitle naming the top morphology drivers (Shape Factor 1, Shape Factor 4, Minor Axis Length, and Roundness) versus the 78.7 full-model cross-entropy baseline, an informative x-axis label, and a source caption crediting Koklu and Ozkan (2020) via beans::beans. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Turn the variable names into readable labels and use commas on the x-axis. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1208,9 +1262,34 @@ as_tibble(vip_beans) |>
 
 ###
 
-Even when a preprocessing recipe transforms predictors into latent components via PCA, PLS, or splines, wrapping the complete **tidymodels** workflow inside `explain_tidymodels()` attributes global importance cleanly back to the original domain measurements.
+Even when a recipe turns predictors into principal components or splines, explaining the whole workflow credits importance back to the original measurements.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: global-explanations-and-partial-dependence-profiles-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows how much the bean classifier's loss rises when each of its 16 measurements is shuffled, against a dashed baseline at 78.7. Shape Factor 1 and Shape Factor 4 matter most, raising the loss to about 127, and Extent barely moves it.
+
+###
+
+Permutation importance works with any model, because it needs only the model's predictions. It measures how much a model relies on a feature, not whether that feature causes the outcome.
+
+### Exercise 13
 
 Commit your finished global explanation analysis to `analysis.qmd` and push to GitHub:
 
@@ -1221,7 +1300,7 @@ Add global permutation importance and partial dependence profiles
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: global-explanations-and-partial-dependence-profiles-12
+#| label: global-explanations-and-partial-dependence-profiles-13
 #| echo: false
 learnr2::question(
   "Commit your finished global explanation analysis to analysis.qmd and push to GitHub: Add global permutation importance and partial dependence profiles In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1240,13 +1319,13 @@ e4f5g6h Initial setup and package loading
 
 ###
 
-Combining local SHAP attributions, global permutation dropout loss, and *ceteris paribus* partial dependence profiles gives a complete picture of how complex models use features both individually and in aggregate.
+Local SHAP attributions, permutation importance, and partial dependence profiles together show how a model uses its features, one prediction at a time and overall.
 
 ## Summary
 
-This tutorial covered [Chapter 18: Explaining Models and Predictions](https://www.tmwr.org/explain.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to wrap fitted **tidymodels** workflows in model-agnostic **DALEXtra** explainers, diagnose individual predictions with sequential break-down and SHAP attributions, quantify global feature importance via permutation dropout loss, and bridge local and global views with *ceteris paribus* and partial dependence profiles across both housing prices and high-dimensional dry-bean morphology.
+This tutorial covered [Chapter 18: Explaining Models and Predictions](https://www.tmwr.org/explain.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You learned to explain individual predictions with break-down and SHAP attributions, and overall model behavior with permutation importance and partial dependence profiles.
 
-For deeper mathematical foundations and practical diagnostics across break-down, SHAP, permutation importance, and partial dependence profiles, read Przemyslaw Biecek and Tomasz Burzykowski's [*Explanatory Model Analysis*](https://ema.drwhy.ai/) and Christoph Molnar's [*Interpretable Machine Learning*](https://christophm.github.io/interpretable-ml-book/).
+For more on these methods, read Przemyslaw Biecek and Tomasz Burzykowski's [*Explanatory Model Analysis*](https://ema.drwhy.ai/) and Christoph Molnar's [*Interpretable Machine Learning*](https://christophm.github.io/interpretable-ml-book/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1272,7 +1351,7 @@ Your answer should look like `https://github.com/your-github-username/explaining
 
 ###
 
-Pairing model performance metrics on held-out data with local and global model explanations ensures that high accuracy comes from sensible domain relationships rather than artifacts.
+Checking explanations alongside test metrics shows whether a model's accuracy comes from sensible relationships rather than artifacts.
 
 ### Exercise 2
 
@@ -1300,7 +1379,7 @@ Your answer should look like `https://your-github-username.github.io/explaining-
 
 ###
 
-Explaining *why* a model makes a prediction prepares us for the complementary question in Chapter 19: knowing when a new observation falls inside the domain where those predictions can be trusted.
+An explanation says why a model made a prediction, not whether that prediction can be trusted. A prediction for a new home unlike the training data deserves less trust, whatever its explanation.
 
 ## Your Answers
 

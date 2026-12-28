@@ -32,7 +32,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 9: Judging Model Effectiveness](https://www.tmwr.org/performance.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to check empirical fidelity alongside inferential models, evaluate numeric predictions with regression metric sets in **[yardstick](https://yardstick.tidymodels.org/)**, and measure binary and multiclass classification performance using confusion matrices, ROC curves, and macro- or micro-averaging.
+This tutorial covers [Chapter 9: Judging Model Effectiveness](https://www.tmwr.org/performance.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will check how well an inferential model predicts, measure regression models with **[yardstick](https://yardstick.tidymodels.org/)**, and measure classification models with confusion matrices, ROC curves, and averaged metrics for many classes. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -70,7 +70,7 @@ analysis_files
 
 ###
 
-Empirical validation evaluates a model on data that were not used to fit it, ensuring that performance metrics reflect genuine predictive fidelity rather than memorization of training noise.
+Empirical validation evaluates a model on data that were not used to fit it, so that its metrics reflect real predictive skill rather than memorized noise.
 
 ### Exercise 2
 
@@ -101,15 +101,15 @@ library(scales)
 
 ###
 
-Loading **tidymodels** attaches **yardstick** alongside **parsnip**, **recipes**, **rsample**, **workflows**, and **[tune](https://tune.tidymodels.org/)**, while **modeldata** supplies `ad_data`, `ames`, `two_class_example`, and `hpc_cv` for every case study in Chapter 9.
+Loading **tidymodels** attaches **yardstick** along with **parsnip**, **recipes**, **rsample**, **workflows**, and **[tune](https://tune.tidymodels.org/)**. **modeldata** supplies `ad_data`, `ames`, `two_class_example`, and `hpc_cv`, the data for every case study in this chapter.
 
 ## Inference and Regression Metrics
 
-Choosing the wrong performance metric can steer model selection toward unintended trade-offs—for instance, root mean squared error (RMSE) measures *accuracy* against the line of identity, whereas $R^2$ measures *squared linear correlation*. Even when a model is built primarily for statistical inference rather than prediction, checking out-of-sample fidelity calibrates how seriously we should take its conclusions.
+The wrong metric can steer model choice the wrong way. Root mean squared error (RMSE) measures *accuracy*, while $R^2$ measures *correlation*, and even a model built for inference should be checked on data it has not seen.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that reproduces the chapter's simulation comparing RMSE optimization against $R^2$ optimization with random seed `234`: draw `200` uniform `observed` values between `2` and `20`, stack `"RMSE optimized"` predictions (`observed` plus normal noise with standard deviation `1.5`) above `"R^2 optimized"` predictions (`5 + 0.5 * observed` plus normal noise with standard deviation `0.5`) in `reg_ex`, and compute `rmse`, `rsq`, and `mae` grouped by `approach`. Render.
+Add a chunk that simulates, with seed 234, 200 `observed` values drawn uniformly from 2 to 20 and two sets of predictions: `observed` plus noise with sd 1.5, and 5 + 0.5 × `observed` plus noise with sd 0.5. Save them as `reg_ex`, and compute RMSE, $R^2$, and MAE for each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -117,7 +117,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that reproduces the chapter's simulation comparing RMSE optimization against R^2 optimization with random seed 234: draw 200 uniform observed values between 2 and 20, stack \"RMSE optimized\" predictions (observed plus normal noise with standard deviation 1.5) above \"R^2 optimized\" predictions (5 + 0.5 * observed plus normal noise with standard deviation 0.5) in reg_ex, and compute rmse, rsq, and mae grouped by approach. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that simulates, with seed 234, 200 observed values drawn uniformly from 2 to 20 and two sets of predictions: observed plus noise with sd 1.5, and 5 + 0.5 x observed plus noise with sd 0.5. Save them as reg_ex, and compute RMSE, R^2, and MAE for each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -146,11 +146,11 @@ reg_ex |>
 
 ###
 
-The `"R^2 optimized"` predictions achieve a higher $R^2$ (`0.961` versus `0.923`) yet suffer nearly double the error (`rmse = 2.56` versus `1.46` and `mae = 2.19` versus `1.13`) because $R^2$ rewards tight linear correlation even when the slope and intercept drift far off the 45-degree line.
+The second set has the higher $R^2$ but nearly double the RMSE, 2.56 against 1.46. $R^2$ rewards a tight straight line even when that line is far from the true values.
 
 ### Exercise 2
 
-Turn to Section 9.1's Alzheimer's disease cognitive-impairment dataset `ad_data` (`333` patients). Replace the code in that chunk so that it counts `Class` in `ad_data` and adds each category's sample proportion `prop`. Render.
+Replace the code so that it counts the patients in each `Class` of `ad_data`, the chapter's Alzheimer's disease data, with the proportion in each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -158,7 +158,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-2
 #| echo: false
 learnr2::question(
-  "Turn to Section 9.1's Alzheimer's disease cognitive-impairment dataset ad_data (333 patients). Replace the code in that chunk so that it counts Class in ad_data and adds each category's sample proportion prop. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it counts the patients in each Class of ad_data, the chapter's Alzheimer's disease data, with the proportion in each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -178,11 +178,11 @@ ad_data |>
 
 ###
 
-Unimpaired `Control` patients account for `72.7%` (`242` of `333`) of `ad_data` while `Impaired` patients make up `27.3%` (`91` of `333`), meaning a trivial rule that labels every patient `Control` is already right `72.7%` of the time.
+Unimpaired `Control` patients make up 72.7% of the 333 patients. A rule that labels every patient `Control` is already right 72.7% of the time.
 
 ### Exercise 3
 
-Evaluate the chapter's inferential model-selection workflow on `ad_data`. Replace the code in that chunk so that it fits three logistic regression models of `Class` on `Genotype`, `male`, and `age`—all three-way interactions, all two-way interactions, and main effects only—and tidies sequential likelihood ratio tests (`test = "LRT"`) comparing the three-way model against the two-way model and the two-way model against main effects. Suppress warnings on the chunk. Render.
+Replace the code so that it fits three logistic regressions of `Class` on `Genotype`, `male`, and `age`: with all three-way interactions, with all two-way interactions, and with main effects only. Compare each model with the next simpler one using likelihood ratio tests. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -190,7 +190,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-3
 #| echo: false
 learnr2::question(
-  "Evaluate the chapter's inferential model-selection workflow on ad_data. Replace the code in that chunk so that it fits three logistic regression models of Class on Genotype, male, and age—all three-way interactions, all two-way interactions, and main effects only—and tidies sequential likelihood ratio tests (test = \"LRT\") comparing the three-way model against the two-way model and the two-way model against main effects. Suppress warnings on the chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it fits three logistic regressions of Class on Genotype, male, and age: with all three-way interactions, with all two-way interactions, and with main effects only. Compare each model with the next simpler one using likelihood ratio tests. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -225,11 +225,11 @@ bind_rows(
 
 ###
 
-The sequential likelihood ratio tests find no evidence for the four three-way interaction terms ($p = 0.888$) while retaining the ten two-way interaction terms ($p = 0.0382$), yet statistical significance alone gives no indication of how well the surviving two-way model predicts actual patient outcomes.
+The tests find no evidence for the three-way interactions, with a p-value of 0.888, but keep the two-way interactions, with 0.0382. Statistical significance alone says nothing about how well the chosen model predicts.
 
 ### Exercise 4
 
-Check how closely that selected two-way interaction model fits held-out patients. Replace the code in that chunk so that, with random seed `245`, it builds 5-repeat 10-fold cross-validation splits of `ad_data`, evaluates the two-way interaction logistic regression of `Class` on `Genotype`, `male`, and `age` across those 50 resamples, and collects the mean metrics. Suppress warnings and messages on the chunk. Render.
+Replace the code so that, with seed 245, it evaluates the two-way interaction model with 10-fold cross-validation repeated 5 times, and shows the mean metrics. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -237,7 +237,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-4
 #| echo: false
 learnr2::question(
-  "Check how closely that selected two-way interaction model fits held-out patients. Replace the code in that chunk so that, with random seed 245, it builds 5-repeat 10-fold cross-validation splits of ad_data, evaluates the two-way interaction logistic regression of Class on Genotype, male, and age across those 50 resamples, and collects the mean metrics. Suppress warnings and messages on the chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that, with seed 245, it evaluates the two-way interaction model with 10-fold cross-validation repeated 5 times, and shows the mean metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -261,11 +261,11 @@ logistic_reg() |>
 
 ###
 
-Resampled accuracy for the two-way interaction model is `73.4%` (`std_err = 0.00928`, `roc_auc = 0.690`), just `0.7` percentage points better than the `72.7%` baseline heuristic of predicting every patient to be unimpaired—a sobering context check that every inferential report should include.
+Resampled accuracy is 73.4%, only 0.7 percentage points better than calling every patient `Control`. Every inferential report should include a check like this.
 
 ### Exercise 5
 
-Move to Section 9.2's Ames housing regression model. Replace the code in that chunk so that it converts `Sale_Price` in `ames` to base-10 log units, creates an 80/20 split stratified by `Sale_Price` with random seed `502`, fits the Chapter 8 linear regression workflow (`Neighborhood`, base-10 log `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, an interaction between `Gr_Liv_Area` and `Bldg_Type` dummy indicators, and 20-degree-of-freedom natural splines for `Latitude` and `Longitude`) on the training split, binds `.pred` on the test split with `Sale_Price` into `ames_test_res`, and prints the first 6 rows. Render.
+Replace the code so that it puts `Sale_Price` in `ames` on the log10 scale, makes an 80/20 split with seed 502, and fits the Chapter 8 linear regression workflow to the training data. Save the test-set predictions, with `Sale_Price`, as `ames_test_res`, and print its first 6 rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -273,7 +273,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-5
 #| echo: false
 learnr2::question(
-  "Move to Section 9.2's Ames housing regression model. Replace the code in that chunk so that it converts Sale_Price in ames to base-10 log units, creates an 80/20 split stratified by Sale_Price with random seed 502, fits the Chapter 8 linear regression workflow (Neighborhood, base-10 log Gr_Liv_Area, Year_Built, Bldg_Type, an interaction between Gr_Liv_Area and Bldg_Type dummy indicators, and 20-degree-of-freedom natural splines for Latitude and Longitude) on the training split, binds .pred on the test split with Sale_Price into ames_test_res, and prints the first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it puts Sale_Price in ames on the log10 scale, makes an 80/20 split with seed 502, and fits the Chapter 8 linear regression workflow to the training data. Save the test-set predictions, with Sale_Price, as ames_test_res, and print its first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -313,13 +313,15 @@ ames_test_res <- predict(lm_fit, new_data = ames_test |> select(-Sale_Price)) |>
 ames_test_res |> slice_head(n = 6)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Numeric predictions from **parsnip** and **workflows** always arrive in a `.pred` column (`5.07`, `5.31`, `5.28` against observed `5.02`, `5.39`, `5.28` in the first three rows), and best practice is to evaluate performance on the transformed base-10 log scale used during fitting.
+Numeric predictions from **parsnip** and **workflows** always arrive in a `.pred` column. We evaluate them on the log10 scale, the same scale used to fit the model.
 
 ### Exercise 6
 
-Replace the code in that chunk so that it builds `ames_test_res` (using random seed `502` for the stratified split) and computes the root mean squared error `rmse` comparing observed `Sale_Price` (`truth`) and `.pred` (`estimate`). Render.
+Keep the code that builds `ames_test_res`, and replace the printed rows with the root mean squared error of its predictions. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -327,7 +329,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-6
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it builds ames_test_res (using random seed 502 for the stratified split) and computes the root mean squared error rmse comparing observed Sale_Price (truth) and .pred (estimate). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep the code that builds ames_test_res, and replace the printed rows with the root mean squared error of its predictions. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -343,11 +345,11 @@ rmse(ames_test_res, truth = Sale_Price, estimate = .pred)
 
 ###
 
-Every **yardstick** metric function accepts a data frame first (`data, truth, estimate`) and returns a standardized tibble with `.metric` (`"rmse"`), `.estimator` (`"standard"` for numeric outcomes), and `.estimate` (`0.0736` log-10 dollar units).
+Every **yardstick** metric takes a data frame first and returns a tibble with the same three columns. Here the RMSE is 0.0736, in log10 units.
 
 ### Exercise 7
 
-Replace the code in that chunk so that it bundles `rmse`, `rsq`, and `mae` into a metric set `ames_metrics` and evaluates all three metrics together on `ames_test_res` (using random seed `502`). Render.
+Replace the RMSE with a metric set, `ames_metrics`, that computes RMSE, $R^2$, and MAE together on `ames_test_res`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -355,7 +357,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-7
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it bundles rmse, rsq, and mae into a metric set ames_metrics and evaluates all three metrics together on ames_test_res (using random seed 502). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the RMSE with a metric set, ames_metrics, that computes RMSE, R^2, and MAE together on ames_test_res. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -372,11 +374,11 @@ ames_metrics(ames_test_res, truth = Sale_Price, estimate = .pred)
 
 ###
 
-On the `588` held-out Ames properties, the linear workflow attains `rmse = 0.0736`, `rsq = 0.836`, and `mae = 0.0549`—and **yardstick** intentionally omits adjusted $R^2$ because evaluating on separate data supersedes in-sample degrees-of-freedom penalties.
+On the 588 test homes, $R^2$ is 0.836 and MAE is 0.0549. **yardstick** has no adjusted $R^2$, because measuring on new data already guards against overfitting.
 
 ### Exercise 8
 
-Inspect which test-set homes drive the gap between `rmse` (`0.0736`) and `mae` (`0.0549`). Replace the code in that chunk so that it computes `residual = Sale_Price - .pred` and `abs_error` on `ames_test_res` (using random seed `502`) and displays the 5 largest absolute errors sorted from largest to smallest. Render.
+Replace the metrics with the 5 test homes that have the largest absolute errors, showing each one's residual. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -384,7 +386,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: inference-and-regression-metrics-8
 #| echo: false
 learnr2::question(
-  "Inspect which test-set homes drive the gap between rmse (0.0736) and mae (0.0549). Replace the code in that chunk so that it computes residual = Sale_Price - .pred and abs_error on ames_test_res (using random seed 502) and displays the 5 largest absolute errors sorted from largest to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the metrics with the 5 test homes that have the largest absolute errors, showing each one's residual. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -406,11 +408,11 @@ ames_test_res |>
 
 ###
 
-Every one of the five worst misses is an over-prediction (`residual` from `-0.364` to `-0.272`), led by a low-priced property sold for $10^{4.58} \approx \$38{,}000$ that the model priced at $10^{4.94} \approx \$87{,}000$.
+All five of the worst misses are over-predictions. The worst is a home that sold for about \$38,000 but that the model priced at about \$87,000.
 
 ### Exercise 9
 
-Return to the `reg_ex` simulation (with random seed `234`) and plot `observed` on the x-axis against `predicted` on the y-axis faceted by `approach`, adding a dashed 45-degree identity line, `0.5` point transparency, and **tune**'s uniform observed-versus-predicted coordinate scaling to reproduce Figure 9.1. Render.
+Replace the code with a plot of the `reg_ex` simulation (seed 234): `observed` against `predicted`, one panel for each set of predictions, with a dashed 45-degree line and the same scale on both axes. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -418,7 +420,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: inference-and-regression-metrics-9
 #| echo: false
 learnr2::question(
-  "Return to the reg_ex simulation (with random seed 234) and plot observed on the x-axis against predicted on the y-axis faceted by approach, adding a dashed 45-degree identity line, 0.5 point transparency, and tune's uniform observed-versus-predicted coordinate scaling to reproduce Figure 9.1. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a plot of the reg_ex simulation (seed 234): observed against predicted, one panel for each set of predictions, with a dashed 45-degree line and the same scale on both axes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -441,46 +443,36 @@ ggplot(reg_ex, aes(x = observed, y = predicted)) +
 
 ###
 
-Enforcing identical axis limits and a square aspect ratio makes the distinction between accuracy and correlation immediate: `"RMSE optimized"` stays unbiased across `[2, 20]`, whereas `"R^2 optimized"` trades away tail accuracy for tighter scatter around a tilted line.
+The RMSE-optimized predictions scatter evenly around the 45-degree line. The $R^2$-optimized predictions hug a tilted line, too high at the low end and too low at the high end.
 
 ### Exercise 10
 
-Replace the code in that chunk so that it plots `ames_test_res` (built with random seed `502`) with `Sale_Price` on the x-axis and `.pred` on the y-axis, a dashed 45-degree identity line, `0.5` point transparency, axis labels `"Sale Price (log10)"` and `"Predicted Sale Price (log10)"`, and uniform observed-versus-predicted coordinates, reproducing Figure 9.2. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
+In your own words, what is the difference between RMSE and $R^2$?
 
 ```{r}
 #| label: inference-and-regression-metrics-10
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it plots ames_test_res (built with random seed 502) with Sale_Price on the x-axis and .pred on the y-axis, a dashed 45-degree identity line, 0.5 point transparency, axis labels \"Sale Price (log10)\" and \"Predicted Sale Price (log10)\", and uniform observed-versus-predicted coordinates, reproducing Figure 9.2. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "In your own words, what is the difference between RMSE and R^2?",
   type = "reflection",
-  allow_image = TRUE,
+  allow_audio = TRUE,
   allow_text = FALSE,
+  max_seconds = 45,
   show_text = FALSE
 )
 ```
 
 ###
 
-```{r}
-#| label: inference-and-regression-metrics-10-answer
-#| echo: true
-#| fig-alt: "Scatter plot of observed versus predicted base-10 log sale prices for 588 Ames test properties with a dashed 45-degree reference line and uniform square coordinates. Points cluster tightly along the diagonal between 4.9 and 5.6, with one prominent low-price outlier near x = 4.58 predicted near y = 4.94 high above the dashed line."
-ggplot(ames_test_res, aes(x = Sale_Price, y = .pred)) +
-  geom_abline(lty = 2) +
-  geom_point(alpha = 0.5) +
-  labs(x = "Sale Price (log10)", y = "Predicted Sale Price (log10)") +
-  coord_obs_pred()
-```
+RMSE measures accuracy: how far the predictions fall from the true values. $R^2$ measures correlation: how closely the predictions follow a straight line, so a model can have a high $R^2$ and still be far off.
 
 ###
 
-Visualizing predictions before or alongside numeric summaries immediately reveals the low-price property at `Sale_Price = 4.58` sitting high above the dashed diagonal (`residual = -0.364`) as well as mild compression among the highest-priced homes above `5.7`.
+MAE, the mean absolute error, is another accuracy metric. A few large misses raise it less than they raise RMSE.
 
 ### Exercise 11
 
-Improve the `ames_test_res` diagnostic plot for publication. Highlight properties whose absolute base-10 log error $|Sale\_Price - .pred|$ exceeds `0.20` using distinct colors, keep the dashed 45-degree identity line and uniform observed-versus-predicted scaling, apply a minimal theme, and add clear axis and legend titles, a descriptive title, a subtitle citing `RMSE = 0.074` and `R^2 = 0.836`, and a caption naming `modeldata::ames` (`588` test properties). Render.
+Replace the code with a plot of `.pred` against `Sale_Price` in `ames_test_res`, rebuilt with seed 502, with a dashed 45-degree line and the same scale on both axes. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -488,7 +480,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: inference-and-regression-metrics-11
 #| echo: false
 learnr2::question(
-  "Improve the ames_test_res diagnostic plot for publication. Highlight properties whose absolute base-10 log error |Sale_Price - .pred| exceeds 0.20 using distinct colors, keep the dashed 45-degree identity line and uniform observed-versus-predicted scaling, apply a minimal theme, and add clear axis and legend titles, a descriptive title, a subtitle citing RMSE = 0.074 and R^2 = 0.836, and a caption naming modeldata::ames (588 test properties). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a plot of .pred against Sale_Price in ames_test_res, rebuilt with seed 502, with a dashed 45-degree line and the same scale on both axes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -500,6 +492,41 @@ learnr2::question(
 
 ```{r}
 #| label: inference-and-regression-metrics-11-answer
+#| echo: true
+#| fig-alt: "Scatter plot of observed versus predicted base-10 log sale prices for 588 Ames test properties with a dashed 45-degree reference line and uniform square coordinates. Points cluster tightly along the diagonal between 4.9 and 5.6, with one prominent low-price outlier near x = 4.58 predicted near y = 4.94 high above the dashed line."
+ggplot(ames_test_res, aes(x = Sale_Price, y = .pred)) +
+  geom_abline(lty = 2) +
+  geom_point(alpha = 0.5) +
+  labs(x = "Sale Price (log10)", y = "Predicted Sale Price (log10)") +
+  coord_obs_pred()
+```
+
+###
+
+A plot shows what a single metric hides. The low-price home at 4.58 sits far above the dashed line, and the most expensive homes are pulled slightly toward the middle.
+
+### Exercise 12
+
+Improve the plot: give a different color to the homes whose absolute error is above 0.20. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: inference-and-regression-metrics-12
+#| echo: false
+learnr2::question(
+  "Improve the plot: give a different color to the homes whose absolute error is above 0.20. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: inference-and-regression-metrics-12-answer
 #| echo: true
 #| fig-alt: "Publication-styled scatter plot of observed versus predicted base-10 log sale prices for 588 Ames test properties, coloring large misses with absolute error above 0.20 log10 units in orange against typical predictions within 0.20 in steel blue. Predictions track the 45-degree identity line closely (RMSE = 0.074, R^2 = 0.836), while the few large misses sit mostly above the diagonal among lower-priced homes below 5.0."
 ames_test_res |>
@@ -528,9 +555,34 @@ ames_test_res |>
 
 ###
 
-Flagging residuals wider than `0.20` log-10 units ($10^{0.20} \approx 1.58\times$ price error) shows that almost all severe errors occur among distressed or atypical low-price sales below `5.0` (`\$100,000`) where linear neighborhood and square-footage terms over-extrapolate.
+An error of 0.20 on the log10 scale means a price off by a factor of about 1.58. Almost all such misses are low-price sales below 5.0, or \$100,000.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: inference-and-regression-metrics-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic plots predicted against observed log10 sale prices for the 588 Ames test homes. Most points lie close to the dashed line, with an RMSE of 0.074 and an $R^2$ of 0.836, but a few low-price homes are over-predicted by more than 0.20.
+
+###
+
+The test set should be used only once, at the end, to estimate how the final model will do on new data. Using it to choose between models makes that estimate too optimistic.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -541,7 +593,7 @@ Evaluate inferential fidelity and Ames regression metrics
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: inference-and-regression-metrics-12
+#| label: inference-and-regression-metrics-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Evaluate inferential fidelity and Ames regression metrics In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -559,15 +611,15 @@ a4c81e2 (HEAD -> main, origin/main) Evaluate inferential fidelity and Ames regre
 
 ###
 
-When the outcome shifts from a continuous number to discrete categories, **yardstick** separates metrics into two families: class metrics that score hard factor predictions (`predicted`) and probability metrics that integrate across predicted class probabilities (`Class1`, `VF`, `F`, `M`, `L`).
+When the outcome is a category, **yardstick** splits metrics into two families. Class metrics score hard predictions, and probability metrics use the predicted class probabilities.
 
 ## Binary and Multiclass Classification Metrics
 
-Classification workflows produce both hard class calls and class probability columns. In **yardstick**, binary metrics default to treating the *first* factor level as the positive event of interest, while multiclass extensions generalize binary definitions via macro-averaging, macro-weighted averaging, micro-averaging, or pairwise ROC comparisons.
+Classification models produce both hard class predictions and class probabilities. In **yardstick**, binary metrics treat the *first* factor level as the event of interest, and multiclass metrics extend the binary ones by averaging across classes.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that loads `two_class_example` (`500` test-set predictions for `"Class1"` and `"Class2"`) and computes its confusion matrix comparing observed `truth` and discrete `predicted` classes. Render.
+Start a new chunk that loads `two_class_example` and shows the confusion matrix of `truth` against `predicted`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -575,7 +627,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that loads two_class_example (500 test-set predictions for \"Class1\" and \"Class2\") and computes its confusion matrix comparing observed truth and discrete predicted classes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that loads two_class_example and shows the confusion matrix of truth against predicted. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -592,11 +644,11 @@ conf_mat(two_class_example, truth = truth, estimate = predicted)
 
 ###
 
-Across the `500` test observations, the classifier correctly identifies `227` true `Class1` cases and `192` true `Class2` cases (`419` correct in total), while misclassifying `50` `Class2` cases as `Class1` and `31` `Class1` cases as `Class2`.
+Of the 500 test predictions, 419 fall on the diagonal and are correct. The two off-diagonal cells are the two kinds of mistake, 50 in one direction and 31 in the other.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it creates a classification metric set combining `accuracy`, Matthews correlation coefficient `mcc`, and the F1 score `f_meas`, and evaluates `two_class_example` on `truth` and `predicted`. Render.
+Replace the code with a metric set that computes accuracy, the Matthews correlation coefficient, and the F1 score for `two_class_example`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -604,7 +656,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it creates a classification metric set combining accuracy, Matthews correlation coefficient mcc, and the F1 score f_meas, and evaluates two_class_example on truth and predicted. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with a metric set that computes accuracy, the Matthews correlation coefficient, and the F1 score for two_class_example. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -621,11 +673,11 @@ classification_metrics(two_class_example, truth = truth, estimate = predicted)
 
 ###
 
-All three hard-class metrics report `.estimator` as `"binary"`: `accuracy` is `0.838` (`419 / 500`), `mcc` is `0.677` summarizing both positive and negative cells symmetrically, and `f_meas` is `0.849` emphasizing precision and recall on the positive class (`Class1`).
+The F1 score, 0.849, focuses on the positive class, `Class1`. The Matthews correlation, 0.677, uses all four cells of the confusion matrix.
 
 ### Exercise 3
 
-Verify how the positive-event convention changes event-focused metrics. Replace the code in that chunk so that it evaluates `f_meas` on `two_class_example` (`truth` and `predicted`) with `event_level = "first"` (`Class1`, the **yardstick** default) stacked above `event_level = "second"` (`Class2`), labeled by an `event_level` column. Render.
+Replace the code so that it computes the F1 score twice, once with `Class1` as the event and once with `Class2`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -633,7 +685,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-3
 #| echo: false
 learnr2::question(
-  "Verify how the positive-event convention changes event-focused metrics. Replace the code in that chunk so that it evaluates f_meas on two_class_example (truth and predicted) with event_level = \"first\" (Class1, the yardstick default) stacked above event_level = \"second\" (Class2), labeled by an event_level column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it computes the F1 score twice, once with Class1 as the event and once with Class2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -653,11 +705,11 @@ bind_rows(
 
 ###
 
-Flipping `event_level` from `"first"` (`Class1`) to `"second"` (`Class2`) lowers the F1 score from `0.849` to `0.826` because `Class2` has lower recall (`192 / 242 = 79.3%` versus `227 / 258 = 88.0%` for `Class1`), illustrating why **tidymodels** requires factor outcomes with the event of interest ordered first.
+Making `Class2` the event lowers the F1 score from 0.849 to 0.826. **tidymodels** expects the event of interest to be the first level of the outcome factor.
 
 ### Exercise 4
 
-Evaluate the continuous probability column `Class1` in `two_class_example` across every possible classification threshold rather than a single `0.50` cutoff. Replace the code in that chunk so that it computes the ROC area under the curve `roc_auc` using `truth` and `Class1`. Render.
+Replace the code so that it computes the area under the ROC curve from the `Class1` probabilities. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -665,7 +717,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-4
 #| echo: false
 learnr2::question(
-  "Evaluate the continuous probability column Class1 in two_class_example across every possible classification threshold rather than a single 0.50 cutoff. Replace the code in that chunk so that it computes the ROC area under the curve roc_auc using truth and Class1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it computes the area under the ROC curve from the Class1 probabilities. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -681,11 +733,11 @@ roc_auc(two_class_example, truth, Class1)
 
 ###
 
-Probability metrics in **yardstick** take the positive-class probability column (`Class1`) via `...` rather than `estimate = predicted`, yielding `roc_auc = 0.939`—meaning a randomly chosen `Class1` observation receives a higher predicted `Class1` probability than a randomly chosen `Class2` observation `93.9%` of the time.
+A ROC AUC of 0.939 means that a random `Class1` case gets a higher `Class1` probability than a random `Class2` case 93.9% of the time. It judges the probabilities across every threshold, not just at 0.50.
 
 ### Exercise 5
 
-Replace the code in that chunk so that it computes the full ROC curve coordinates (`specificity` and `sensitivity` across `.threshold`) for `two_class_example` (`truth` and `Class1`) and renders the curve with its automatic plot method, reproducing Figure 9.3. Render.
+Replace the code with a plot of the ROC curve for `two_class_example`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -693,7 +745,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: binary-and-multiclass-classification-metrics-5
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it computes the full ROC curve coordinates (specificity and sensitivity across .threshold) for two_class_example (truth and Class1) and renders the curve with its automatic plot method, reproducing Figure 9.3. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a plot of the ROC curve for two_class_example. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -713,11 +765,11 @@ roc_curve(two_class_example, truth, Class1) |>
 
 ###
 
-A random guesser would trace the dotted 45-degree diagonal (`ROC AUC = 0.50`), whereas `two_class_example` climbs rapidly into the top-left corner (`sensitivity > 0.85` while `1 - specificity < 0.15`), confirming strong rank-ordering across decision thresholds.
+A model that guessed at random would follow the dotted diagonal, with a ROC AUC of 0.50. This curve climbs steeply into the top-left corner, so the model ranks the cases well.
 
 ### Exercise 6
 
-Switch to Section 9.4's four-class high-performance computing dataset `hpc_cv` (`3,467` out-of-sample predictions across 10-fold cross-validation for job execution classes `VF`, `F`, `M`, and `L`). Replace the code in that chunk so that it computes overall multiclass `accuracy` and `mcc` comparing `obs` and `pred` stacked into one two-row tibble. Render.
+Replace the code so that it loads `hpc_cv`, the chapter's cross-validated predictions for four classes of computing jobs, and computes accuracy and the Matthews correlation of `obs` against `pred`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -725,7 +777,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-6
 #| echo: false
 learnr2::question(
-  "Switch to Section 9.4's four-class high-performance computing dataset hpc_cv (3,467 out-of-sample predictions across 10-fold cross-validation for job execution classes VF, F, M, and L). Replace the code in that chunk so that it computes overall multiclass accuracy and mcc comparing obs and pred stacked into one two-row tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it loads hpc_cv, the chapter's cross-validated predictions for four classes of computing jobs, and computes accuracy and the Matthews correlation of obs against pred. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -746,11 +798,11 @@ bind_rows(
 
 ###
 
-Using the exact same function syntax as in the binary case, **yardstick** detects four factor levels and switches `.estimator` to `"multiclass"`, reporting `accuracy = 0.709` (`70.9%`) and a generalized multiclass Matthews correlation of `0.515`.
+With four classes, **yardstick** switches to the multiclass versions of the same metrics. Accuracy is 0.709 and the Matthews correlation is 0.515.
 
 ### Exercise 7
 
-Inspect how severe class imbalance in `hpc_cv` shapes per-class recall. Replace the code in that chunk so that it computes observed job counts `totals` and proportional class weights `class_wts` for each class `obs`, joins the diagonal correct-prediction counts (`obs == pred`), and calculates each class's one-versus-all sensitivity `sens = n / totals`. Render.
+Replace the code with a table that shows, for each class in `obs`, its number of jobs, its share of all jobs, and its sensitivity, the proportion of its jobs predicted correctly. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -758,7 +810,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-7
 #| echo: false
 learnr2::question(
-  "Inspect how severe class imbalance in hpc_cv shapes per-class recall. Replace the code in that chunk so that it computes observed job counts totals and proportional class weights class_wts for each class obs, joins the diagonal correct-prediction counts (obs == pred), and calculates each class's one-versus-all sensitivity sens = n / totals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with a table that shows, for each class in obs, its number of jobs, its share of all jobs, and its sensitivity, the proportion of its jobs predicted correctly. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -782,11 +834,11 @@ hpc_cv |>
 
 ###
 
-Very fast jobs (`VF`, `51.0%` of all jobs) enjoy `91.6%` sensitivity (`1,620 / 1,769`) and fast jobs (`F`, `31.1%`) reach `60.0%` (`647 / 1,078`), whereas moderate jobs (`M`, `11.9%`) collapse to just `19.2%` sensitivity (`79 / 412`) and long jobs (`L`, `6.0%`) sit at `53.4%` (`111 / 208`).
+Very fast jobs (`VF`), the most common class, have a sensitivity of 91.6%. Moderate jobs (`M`) reach just 19.2%.
 
 ### Exercise 8
 
-Replace the code in that chunk so that it computes multiclass `sensitivity` on `hpc_cv` (`obs` and `pred`) across all three **yardstick** averaging estimators—`"macro"`, `"macro_weighted"`, and `"micro"`—stacked into a three-row tibble. Render.
+Replace the code so that it computes multiclass sensitivity three ways: with macro, macro-weighted, and micro averaging. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -794,7 +846,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-8
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it computes multiclass sensitivity on hpc_cv (obs and pred) across all three yardstick averaging estimators—\"macro\", \"macro_weighted\", and \"micro\"—stacked into a three-row tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it computes multiclass sensitivity three ways: with macro, macro-weighted, and micro averaging. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -814,11 +866,11 @@ bind_rows(
 
 ###
 
-Unweighted `"macro"` sensitivity averages the four class sensitivities equally to `0.560`, exposing weak `M`-class recall (`0.192`), whereas `"macro_weighted"` and `"micro"` sensitivity both weight by class frequency and equal `0.709` (`2,457 / 3,467`, identical to overall multiclass accuracy).
+*Macro* averaging weights the four classes equally and gives 0.560, which exposes the weak `M` class. *Macro-weighted* and *micro* averaging weight by class size, and both give 0.709, the same as accuracy.
 
 ### Exercise 9
 
-Evaluate all four class probability columns (`VF`, `F`, `M`, and `L`) in `hpc_cv` simultaneously. Replace the code in that chunk so that it compares multiclass `roc_auc` using the default Hand-Till estimator against `estimator = "macro_weighted"`, stacked into a two-row tibble. Render.
+Replace the code so that it computes the multiclass ROC AUC from all four probability columns, once with the default Hand-Till method and once with macro-weighted averaging. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -826,7 +878,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-9
 #| echo: false
 learnr2::question(
-  "Evaluate all four class probability columns (VF, F, M, and L) in hpc_cv simultaneously. Replace the code in that chunk so that it compares multiclass roc_auc using the default Hand-Till estimator against estimator = \"macro_weighted\", stacked into a two-row tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it computes the multiclass ROC AUC from all four probability columns, once with the default Hand-Till method and once with macro-weighted averaging. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -845,11 +897,11 @@ bind_rows(
 
 ###
 
-Passing all four probability columns yields `0.829` under Hand and Till's unweighted pairwise estimator (`"hand_till"`) versus `0.868` under `"macro_weighted"`, where strong separation on the abundant `VF` class (`51.0%` of observations) pulls the weighted average higher.
+Hand and Till's method gives 0.829, and macro-weighted averaging gives 0.868. The weighted average is higher because the large `VF` class is well separated from the others.
 
 ### Exercise 10
 
-Use **[dplyr](https://dplyr.tidyverse.org/)** grouping to evaluate fold-by-fold stability. Replace the code in that chunk so that it groups `hpc_cv` by `Resample` and computes multiclass `accuracy` (`obs` and `pred`) across all 10 cross-validation folds. Render.
+Replace the code so that it computes the accuracy of `hpc_cv` separately for each of the 10 folds in `Resample`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -857,7 +909,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: binary-and-multiclass-classification-metrics-10
 #| echo: false
 learnr2::question(
-  "Use dplyr grouping to evaluate fold-by-fold stability. Replace the code in that chunk so that it groups hpc_cv by Resample and computes multiclass accuracy (obs and pred) across all 10 cross-validation folds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it computes the accuracy of hpc_cv separately for each of the 10 folds in Resample. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -875,11 +927,11 @@ hpc_cv |>
 
 ###
 
-Every **yardstick** metric function honors grouped tibbles automatically, revealing consistent 10-fold accuracy ranging from `0.673` in `Fold09` and `0.675` in `Fold07` up to `0.758` in `Fold03`.
+Every **yardstick** metric works on grouped data. Accuracy is stable across the folds, from 0.673 to 0.758.
 
 ### Exercise 11
 
-Replace the code in that chunk so that it groups `hpc_cv` by `Resample`, computes the one-versus-all multiclass ROC curves across `VF`, `F`, `M`, and `L`, and plots all 10 resampled ROC curves per class with the automatic plot method, reproducing Figure 9.4. Render.
+Replace the code with the built-in plot of the one-versus-all ROC curves for the four classes, with one curve per fold. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -887,7 +939,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: binary-and-multiclass-classification-metrics-11
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it groups hpc_cv by Resample, computes the one-versus-all multiclass ROC curves across VF, F, M, and L, and plots all 10 resampled ROC curves per class with the automatic plot method, reproducing Figure 9.4. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with the built-in plot of the one-versus-all ROC curves for the four classes, with one curve per fold. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -909,11 +961,11 @@ hpc_cv |>
 
 ###
 
-Grouping before computing `roc_curve` overlays 10 colored fold trajectories inside each class facet: fold-to-fold variance is small, and `VF` and `L` jobs separate cleanly from the rest while `F` and `M` jobs overlap much more heavily.
+The 10 fold curves bundle tightly in each panel, so the results are stable. `VF` and `L` jobs separate cleanly, while `F` and `M` jobs overlap more with the others.
 
 ### Exercise 12
 
-Build a polished publication-quality plot of those resampled `hpc_cv` ROC curves. Relabel the four `.level` facets with descriptive names and sample shares (`"VF: Very Fast (51%)"`, `"F: Fast (31%)"`, `"M: Moderate (12%)"`, `"L: Long (6%)"`), plot `1 - specificity` (`x`) against `sensitivity` (`y`) with one semi-transparent path per `Resample` colored by class (hiding the redundant legend), add a dashed 45-degree reference line, use equal coordinate scaling and a minimal theme, and add a title, a subtitle citing Hand-Till `ROC AUC = 0.829` and macro-weighted `0.868`, and a source caption naming `modeldata::hpc_cv`. Render.
+Improve the plot: give each panel a descriptive class name with its share of jobs, draw one faint curve per fold, and add a dashed diagonal. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -921,7 +973,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: binary-and-multiclass-classification-metrics-12
 #| echo: false
 learnr2::question(
-  "Build a polished publication-quality plot of those resampled hpc_cv ROC curves. Relabel the four .level facets with descriptive names and sample shares (\"VF: Very Fast (51%)\", \"F: Fast (31%)\", \"M: Moderate (12%)\", \"L: Long (6%)\"), plot 1 - specificity (x) against sensitivity (y) with one semi-transparent path per Resample colored by class (hiding the redundant legend), add a dashed 45-degree reference line, use equal coordinate scaling and a minimal theme, and add a title, a subtitle citing Hand-Till ROC AUC = 0.829 and macro-weighted 0.868, and a source caption naming modeldata::hpc_cv. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot: give each panel a descriptive class name with its share of jobs, draw one faint curve per fold, and add a dashed diagonal. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -968,9 +1020,34 @@ hpc_cv |>
 
 ###
 
-Pairing class sample shares directly in the facet headers explains why macro-weighted ROC AUC (`0.868`) exceeds Hand-Till ROC AUC (`0.829`): the dominant `"VF: Very Fast (51%)"` class has the steepest ROC curve, whereas `"M: Moderate (12%)"` struggles to distinguish moderate runtimes from neighboring `F` and `L` jobs.
+The shares in the panel titles explain why the macro-weighted ROC AUC beats Hand-Till: the largest class, very fast jobs, has the steepest curve. Moderate jobs struggle to separate from the classes on either side of them.
 
 ### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: binary-and-multiclass-classification-metrics-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows one-versus-all ROC curves for the four job classes, with 10 curves in each panel, one for each fold. Very fast and long jobs separate cleanly, while moderate jobs lag, for an overall Hand-Till ROC AUC of 0.829.
+
+###
+
+A one-versus-all ROC curve treats one class as the event and lumps all the others together. A multiclass ROC AUC combines these curves into a single number.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -981,7 +1058,7 @@ Evaluate binary and multiclass classification metrics with yardstick
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: binary-and-multiclass-classification-metrics-13
+#| label: binary-and-multiclass-classification-metrics-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Evaluate binary and multiclass classification metrics with yardstick In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1000,13 +1077,13 @@ a4c81e2 Evaluate inferential fidelity and Ames regression metrics
 
 ###
 
-Because **yardstick** uses the same data-frame interface across regression, binary classification, multiclass averaging, and grouped resamples, these exact metric sets plug directly into automated resampling and hyperparameter tuning in the chapters ahead.
+**yardstick** uses the same interface for regression, classification, and grouped resamples. That is why the same metric sets plug directly into resampling and tuning.
 
 ## Summary
 
-This tutorial covered [Chapter 9: Judging Model Effectiveness](https://www.tmwr.org/performance.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to pair inferential hypothesis tests with empirical fidelity checks, distinguish accuracy metrics like RMSE and MAE from correlation metrics like $R^2$, evaluate binary classifiers using confusion matrices, event-level conventions, and ROC curves, and extend performance metrics to multiclass and grouped resampled predictions via macro, macro-weighted, micro, and Hand-Till estimators.
+This tutorial covered [Chapter 9: Judging Model Effectiveness](https://www.tmwr.org/performance.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You checked an inferential model's predictions, told accuracy metrics like RMSE apart from correlation metrics like $R^2$, and measured binary and multiclass classifiers with confusion matrices, ROC curves, and averaged metrics.
 
-To explore every regression, class, probability, and survival metric available in **tidymodels**, consult the official [yardstick Metric Types reference](https://yardstick.tidymodels.org/articles/metric-types.html). For the theoretical derivation of pairwise multiclass ROC AUC, read David J. Hand and Robert J. Till's 2001 *Machine Learning* paper "[A Simple Generalisation of the Area Under the ROC Curve for Multiple Class Classification Problems](https://doi.org/10.1023/A:1010920819831)".
+For every metric in **yardstick**, see its [metric types reference](https://yardstick.tidymodels.org/articles/metric-types.html). For the multiclass ROC AUC, read David J. Hand and Robert J. Till's 2001 paper, "[A Simple Generalisation of the Area Under the ROC Curve for Multiple Class Classification Problems](https://doi.org/10.1023/A:1010920819831)."
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1032,7 +1109,7 @@ Your answer should look like `https://github.com/your-github-username/judging-ef
 
 ###
 
-Your repository now documents empirical validation across four benchmarks: simulated RMSE-versus-$R^2$ models, Alzheimer's disease logistic regressions, Ames housing spline predictions, and binary and four-class ROC curves.
+A model can look good on one metric and poor on another, as the RMSE and $R^2$ simulation showed. Choose the metric that matches what the model is for.
 
 ### Exercise 2
 
@@ -1060,7 +1137,7 @@ Your answer should look like `https://your-github-username.github.io/judging-eff
 
 ###
 
-With **yardstick** metric sets in hand, Chapter 10 replaces single test-set peeks with systematic cross-validation and bootstrap resampling so you can compare and tune models without spending the test set early.
+Measuring a model on the same data used to fit it gives an optimistic estimate of its performance. Held-out data, from a test set or from resampling, gives an honest one.
 
 ## Your Answers
 

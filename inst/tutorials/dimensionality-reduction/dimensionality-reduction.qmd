@@ -36,7 +36,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 16: Dimensionality Reduction](https://www.tmwr.org/dimensionality.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to prepare and apply standalone preprocessing recipes outside a workflow, compress correlated predictors with Principal Component Analysis (PCA), Independent Component Analysis (ICA), and Uniform Manifold Approximation and Projection (UMAP), and benchmark competing feature-extraction recipes across classification models with workflow sets.
+This tutorial covers [Chapter 16: Dimensionality Reduction](https://www.tmwr.org/dimensionality.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will compress the many correlated measurements of dry beans into a few new features with PCA, ICA, and UMAP, and then compare those features across several classification models. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -78,7 +78,7 @@ Feature extraction methods like PCA and UMAP differ from feature selection: rath
 
 ### Exercise 2
 
-Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[beans](https://cran.r-project.org/package=beans)**, **[bestNormalize](https://petersonr.github.io/bestNormalize/)**, **[corrr](https://corrr.tidymodels.org/)**, **[embed](https://embed.tidymodels.org/)**, **[ggforce](https://ggforce.data-imaginist.com/)**, **[patchwork](https://patchwork.data-imaginist.com/)**, and **[discrim](https://discrim.tidymodels.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[beans](https://cran.r-project.org/package=beans)**, **[bestNormalize](https://petersonr.github.io/bestNormalize/)**, **[corrr](https://corrr.tidymodels.org/)**, **[embed](https://embed.tidymodels.org/)**, **[ggforce](https://ggforce.data-imaginist.com/)**, **[patchwork](https://patchwork.data-imaginist.com/)**, and **[discrim](https://discrim.tidymodels.org/)**, with `#| message: false`. Add `execute: echo: false` to the YAML header. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -86,7 +86,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: introduction-2
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, beans, bestNormalize, corrr, embed, ggforce, patchwork, and discrim, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, beans, bestNormalize, corrr, embed, ggforce, patchwork, and discrim, with #| message: false. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -109,15 +109,15 @@ library(discrim)
 
 ###
 
-The **beans** package provides computer-vision measurements for 13,611 dry bean grains across 7 Turkish varieties, while **bestNormalize**, **[recipes](https://recipes.tidymodels.org/)**, and **embed** supply distributional normalization, linear projections, and nonlinear UMAP embeddings.
+The **beans** package holds computer-vision measurements of 13,611 dry beans from 7 Turkish varieties. **bestNormalize** and **embed** add recipe steps for normalizing skewed predictors and for UMAP.
 
 ## Standalone recipes and linear projections
 
-When predictors measure overlapping physical traits—such as pixel area, perimeter, convex hull area, and equivalent diameter—strong multicollinearity can destabilize models and obscure geometry. This section splits the full 13,611-row `beans` dataset via **[rsample](https://rsample.tidymodels.org/)**, trains and applies standalone **recipes** pipelines for exploratory analysis, and compares Principal Component Analysis against Independent Component Analysis.
+Many bean measurements overlap: area, perimeter, and diameter all describe size. This section splits the data with **[rsample](https://rsample.tidymodels.org/)**, runs **[recipes](https://recipes.tidymodels.org/)** on their own to inspect them, and compares PCA with ICA.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that summarizes `beans` by `class`, computing grain count `n`, mean `area`, mean `eccentricity`, mean `solidity`, and overall class share `prop`, sorted from largest to smallest `n`. Render.
+Add a chunk that summarizes `beans` by `class`: the number of beans, the mean `area`, `eccentricity`, and `solidity`, and each class's share of all beans, from most to least common. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -125,7 +125,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that summarizes beans by class, computing grain count n, mean area, mean eccentricity, mean solidity, and overall class share prop, sorted from largest to smallest n. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that summarizes beans by class: the number of beans, the mean area, eccentricity, and solidity, and each class's share of all beans, from most to least common. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -150,11 +150,11 @@ beans |>
 
 ###
 
-`dermason` is the largest class (`3,546` grains, `26.1%`) with the smallest mean pixel `area` (`32,119`), whereas `bombay` is the rarest (`522` grains, `3.84%`) at over five times the mean `area` (`173,485`) and round `seker` beans have the lowest mean `eccentricity` (`0.585` versus `0.867` for elongated `horoz`).
+`dermason` is the most common variety, with 3,546 beans, and also the smallest. `bombay` is the rarest, with 522 beans, and more than five times as large.
 
 ### Exercise 2
 
-Maintaining strict data discipline matters just as much for dimensionality reduction as for supervised modeling. Replace the code in that chunk so that, with random seed `1601` and `#| warning: false`, it splits `beans` stratified by `class` into `75%` training (`bean_train`), `12.5%` validation (`bean_validation`), and `12.5%` testing (`bean_test`) via `bean_split`, creates the validation resampling set `bean_val` with random seed `1602`, and prints a three-row summary of `partition`, `rows`, distinct `classes`, and `prop`. Render.
+With `#| warning: false` and seed 1601, split `beans` 75/12.5/12.5, stratified by `class`, into `bean_train`, `bean_validation`, and `bean_test`. Make the validation set `bean_val` with seed 1602. Show the size of each part. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -162,7 +162,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-2
 #| echo: false
 learnr2::question(
-  "Maintaining strict data discipline matters just as much for dimensionality reduction as for supervised modeling. Replace the code in that chunk so that, with random seed 1601 and #| warning: false, it splits beans stratified by class into 75% training (bean_train), 12.5% validation (bean_validation), and 12.5% testing (bean_test) via bean_split, creates the validation resampling set bean_val with random seed 1602, and prints a three-row summary of partition, rows, distinct classes, and prop. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With #| warning: false and seed 1601, split beans 75/12.5/12.5, stratified by class, into bean_train, bean_validation, and bean_test. Make the validation set bean_val with seed 1602. Show the size of each part. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -195,13 +195,15 @@ tibble(
   mutate(prop = rows / sum(rows))
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-`initial_validation_split()` holds back `1,703` testing grains (`12.5%`) untouched until final evaluation while allocating `10,206` grains (`75.0%`) to estimate preprocessing and models and `1,702` validation grains (`12.5%`) to inspect projections and compare configurations.
+The 1,703 test beans stay untouched until the final evaluation. Dimensionality reduction needs the same data discipline as any model, so projections are estimated on the training set and inspected on the validation set.
 
 ### Exercise 3
 
-Replace the code in that chunk so that it computes pairwise Pearson correlations across all 16 numeric predictors in `bean_train` using **corrr**, removes self-correlations and duplicate pairs, adds `abs_r` as the absolute value of `r`, and displays the top 8 predictor pairs sorted from largest to smallest `abs_r`. Render.
+Change the code so that it shows the 8 most highly correlated pairs of predictors in `bean_train`, ranked by the absolute size of the correlation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -209,7 +211,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it computes pairwise Pearson correlations across all 16 numeric predictors in bean_train using corrr, removes self-correlations and duplicate pairs, adds abs_r as the absolute value of r, and displays the top 8 predictor pairs sorted from largest to smallest abs_r. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it shows the 8 most highly correlated pairs of predictors in bean_train, ranked by the absolute size of the correlation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -231,11 +233,11 @@ bean_train |>
 
 ###
 
-Several morphology features are nearly collinear: `area` and `convex_area` correlate at $r = 1.000$, `compactness` and `shape_factor_3` at `0.999`, `perimeter` and `equiv_diameter` at `0.992`, and `aspect_ratio` and `compactness` at `-0.988`.
+Several measurements are nearly redundant: `area` and `convex_area` correlate at 1.000, and `perimeter` and `equiv_diameter` at 0.992. Highly correlated predictors are what dimensionality reduction compresses.
 
 ### Exercise 4
 
-Skewed size and ratio variables distort variance-based projections unless we symmetrize and standardize them first. Replace the code in that chunk so that it defines `bean_rec` (`class ~ .` on `bean_train`) removing zero-variance numeric predictors, applying an Ordered Quantile normalizing transformation, and centering and scaling all numeric predictors, prepares `bean_rec` into `bean_rec_trained`, applies it to `bean_validation` as `bean_val_processed`, and compares `n_rows`, cached `retained_train` rows, `mean_area`, `sd_area`, `median_area`, and `iqr_area` before and after preprocessing. Render.
+Make a recipe, `bean_rec`, that removes zero-variance predictors, applies the Ordered Quantile normalizing transformation, and then centers and scales. Prepare it as `bean_rec_trained`, apply it to `bean_validation` as `bean_val_processed`, and compare `area` before and after. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -243,7 +245,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-4
 #| echo: false
 learnr2::question(
-  "Skewed size and ratio variables distort variance-based projections unless we symmetrize and standardize them first. Replace the code in that chunk so that it defines bean_rec (class ~ . on bean_train) removing zero-variance numeric predictors, applying an Ordered Quantile normalizing transformation, and centering and scaling all numeric predictors, prepares bean_rec into bean_rec_trained, applies it to bean_validation as bean_val_processed, and compares n_rows, cached retained_train rows, mean_area, sd_area, median_area, and iqr_area before and after preprocessing. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Make a recipe, bean_rec, that removes zero-variance predictors, applies the Ordered Quantile normalizing transformation, and then centers and scales. Prepare it as bean_rec_trained, apply it to bean_validation as bean_val_processed, and compare area before and after. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -273,13 +275,15 @@ tibble(
 )
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-`prep()` estimates transformations on `bean_train` and caches all `10,206` processed training rows (`new_data = NULL`), while `bake()` maps `bean_validation`'s `area` from mean `53,045` (SD `29,180`, median `45,092`) onto a symmetric standard scale (`mean_area = 0.00189`, `sd_area = 0.986`, `median_area = 0.0345`).
+Preparing a recipe estimates its steps from the training data, and applying it uses those estimates on new data. The validation `area` goes from a mean of 53,045 pixels to a mean near 0 and a standard deviation near 1.
 
 ### Exercise 5
 
-Replace the code in that chunk so that it builds two 30-bin histograms of `area`—one for `bean_validation` titled `"Original validation set data"` in translucent blue and one for `bean_val_processed` titled `"Processed validation set data"` in translucent red—and places them side by side with **patchwork**, matching Figure 16.4 of the chapter. Render.
+Plot side-by-side histograms of `area` before and after processing, as in Figure 16.4 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -287,7 +291,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: standalone-recipes-and-linear-projections-5
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it builds two 30-bin histograms of area—one for bean_validation titled \"Original validation set data\" in translucent blue and one for bean_val_processed titled \"Processed validation set data\" in translucent red—and places them side by side with patchwork, matching Figure 16.4 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot side-by-side histograms of area before and after processing, as in Figure 16.4 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -316,11 +320,11 @@ p1 + p2
 
 ###
 
-`step_orderNorm()` eliminates both the strong right skew of common varieties and the isolated upper tail of giant `bombay` beans around `175,000` pixels, preventing extreme tail observations from dominating linear variance calculations.
+The transformation removes both the right skew and the separate upper tail of the large `bombay` beans near 175,000 pixels. Extreme values no longer dominate the variance calculations that PCA relies on.
 
 ### Exercise 6
 
-Appending a new step to an already prepared recipe and re-preparing it estimates only the newly added step. Replace the code in that chunk so that it extends `bean_rec_trained` with 4-component PCA across all numeric predictors, prepares `pca_rec`, tidies the 4th step's `"variance"` table with **[broom](https://broom.tidymodels.org/)**, pivots `terms` and `value` wider, and prints the first 6 principal components. Render.
+Add a 4-component PCA step to `bean_rec_trained`, prepare it as `pca_rec`, and show the variance explained by the first 6 components. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -328,7 +332,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-6
 #| echo: false
 learnr2::question(
-  "Appending a new step to an already prepared recipe and re-preparing it estimates only the newly added step. Replace the code in that chunk so that it extends bean_rec_trained with 4-component PCA across all numeric predictors, prepares pca_rec, tidies the 4th step's \"variance\" table with broom, pivots terms and value wider, and prints the first 6 principal components. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a 4-component PCA step to bean_rec_trained, prepare it as pca_rec, and show the variance explained by the first 6 components. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -350,11 +354,11 @@ tidy(pca_rec, number = 4, type = "variance") |>
 
 ###
 
-Because the 16 predictors are redundant, `PC1` alone captures `59.4%` of total variance (`9.51` out of `16`), `PC2` adds `24.4%` (`83.9%` cumulative), and `PC1` through `PC4` together retain `96.2%` of all predictor variance (`15.4` out of `16`).
+Adding a step to a prepared recipe and preparing it again estimates only the new step. `PC1` alone captures 59.4% of the variance, and the first four components together capture 96.2%.
 
 ### Exercise 7
 
-Replace the code in that chunk so that it tidies the `"coef"` loading matrix from step `4` of `pca_rec`, filters to `PC1` and `PC2`, computes `abs_loading` as the absolute value of `value`, and selects the top 5 predictors per component without ties. Render.
+Show the 5 predictors with the largest absolute loadings on each of `PC1` and `PC2` in `pca_rec`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -362,7 +366,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-7
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it tidies the \"coef\" loading matrix from step 4 of pca_rec, filters to PC1 and PC2, computes abs_loading as the absolute value of value, and selects the top 5 predictors per component without ties. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show the 5 predictors with the largest absolute loadings on each of PC1 and PC2 in pca_rec. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -382,11 +386,11 @@ tidy(pca_rec, number = 4, type = "coef") |>
 
 ###
 
-`PC1` is an overall bean-size axis driven by `major_axis_length` (`0.314`), `shape_factor_2` (`-0.310`), `perimeter` (`0.299`), `convex_area` (`0.290`), and `area` (`0.290`), whereas `PC2` measures elongation via `shape_factor_1` (`0.397`), `minor_axis_length` (`-0.392`), `aspect_ratio` (`0.310`), `eccentricity` (`0.310`), and `compactness` (`-0.309`).
+`PC1` is an overall size axis, led by `major_axis_length`, `perimeter`, and `area`. `PC2` measures elongation, led by `shape_factor_1`, `minor_axis_length`, and `aspect_ratio`.
 
 ### Exercise 8
 
-Independent Component Analysis seeks statistically independent, maximally non-Gaussian axes rather than variance-maximizing orthogonal axes. Replace the code in that chunk so that, with random seed `1603`, it extends `bean_rec_trained` with 4-component ICA into `ica_rec`, prepares it, bakes `bean_validation` under both `pca_rec` (`pca_val`) and `ica_rec` (`ica_val`), and compares the one-way ANOVA $R^2$ (`pca_r_sq` versus `ica_r_sq`) when predicting each of components `1` through `4` from `class`. Render.
+With seed 1603, add a 4-component ICA step to `bean_rec_trained` as `ica_rec`. Apply `pca_rec` and `ica_rec` to `bean_validation`, as `pca_val` and `ica_val`, and show how much of each component's variance `class` explains. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -394,7 +398,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-8
 #| echo: false
 learnr2::question(
-  "Independent Component Analysis seeks statistically independent, maximally non-Gaussian axes rather than variance-maximizing orthogonal axes. Replace the code in that chunk so that, with random seed 1603, it extends bean_rec_trained with 4-component ICA into ica_rec, prepares it, bakes bean_validation under both pca_rec (pca_val) and ica_rec (ica_val), and compares the one-way ANOVA R^2 (pca_r_sq versus ica_r_sq) when predicting each of components 1 through 4 from class. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1603, add a 4-component ICA step to bean_rec_trained as ica_rec. Apply pca_rec and ica_rec to bean_validation, as pca_val and ica_val, and show how much of each component's variance class explains. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -428,11 +432,11 @@ tibble(
 
 ###
 
-Even though PCA is completely unsupervised, `class` explains `85.8%` of the variance in `PC1` and `72.8%` in `PC2`, whereas `IC1` (`31.0%`) and `IC3` (`18.9%`) leave substantial class overlap because maximizing non-Gaussian independence spreads size and shape signals across mixed axes.
+ICA looks for statistically independent components rather than ones that capture the most variance. Here `class` explains 85.8% of the variance in `PC1` but only 31.0% in `IC1`, so the PCA components separate the varieties better.
 
 ### Exercise 9
 
-Replace the code in that chunk so that it plots a 4-by-4 scatterplot matrix of `PC1` through `PC4` from `pca_val` colored and filled by `class` with the `"Dark2"` ColorBrewer palette, semi-transparent points, and **ggforce** diagonal kernel-density panels, matching Figure 16.5 of the chapter. Render.
+Plot a scatterplot matrix of `PC1` to `PC4` from `pca_val`, colored by `class`, with density curves on the diagonal, as in Figure 16.5 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -440,7 +444,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: standalone-recipes-and-linear-projections-9
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it plots a 4-by-4 scatterplot matrix of PC1 through PC4 from pca_val colored and filled by class with the \"Dark2\" ColorBrewer palette, semi-transparent points, and ggforce diagonal kernel-density panels, matching Figure 16.5 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot a scatterplot matrix of PC1 to PC4 from pca_val, colored by class, with density curves on the diagonal, as in Figure 16.5 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -466,11 +470,11 @@ pca_val |>
 
 ###
 
-Plotting `PC1` against `PC2` already separates most of the 7 varieties into distinct clouds, giving an early visual cue that smooth linear or quadratic boundaries will classify these beans well.
+Plotting `PC1` against `PC2` already separates most of the 7 varieties. That suggests that simple boundaries between the classes will work well with these components.
 
 ### Exercise 10
 
-Replace the code in that chunk so that it summarizes `pca_val` by `class`, computing validation count `n`, `mean_pc1`, `sd_pc1`, `mean_pc2`, and `sd_pc2`, sorted from highest to lowest `mean_pc1`. Render.
+Change the code so that it shows, for each `class` in `pca_val`, the number of beans and the mean and standard deviation of `PC1` and `PC2`, sorted by mean `PC1`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -478,7 +482,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: standalone-recipes-and-linear-projections-10
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it summarizes pca_val by class, computing validation count n, mean_pc1, sd_pc1, mean_pc2, and sd_pc2, sorted from highest to lowest mean_pc1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it shows, for each class in pca_val, the number of beans and the mean and standard deviation of PC1 and PC2, sorted by mean PC1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -503,11 +507,11 @@ pca_val |>
 
 ###
 
-`bombay` (`mean_pc1 = 5.19`, `mean_pc2 = -3.27`) sits far above every other variety on `PC1`, while similarly sized pairs split cleanly along `PC2`: `horoz` (`3.04`, `2.34`) versus `cali` (`3.57`, `-0.600`) at the large end and `dermason` (`-2.91`, `1.32`) versus round `seker` (`-3.42`, `-2.51`) at the small end.
+`bombay` sits far above every other variety on `PC1`, the size axis, with a mean of 5.19. Varieties of similar size, such as `dermason` and `seker`, are separated by `PC2` instead.
 
 ### Exercise 11
 
-Replace the code in that chunk to create a polished faceted horizontal bar chart of the top 5 predictors by absolute loading across `PC1` through `PC4` from `pca_rec` using **[ggplot2](https://ggplot2.tidyverse.org/)**, reproducing Figure 16.6 without external helper packages. Clean predictor labels by replacing underscores with spaces, color bars by loading sign (`"Positive"` versus `"Negative"`), facet by `component` with free y-scales, use a minimal theme, and include a clear title, a subtitle noting that 4 components capture `96.2%` of predictor variance (`solidity` `-0.754` on `PC3` and `extent` `-0.908` on `PC4`), human-readable axis and legend labels, and a source caption naming `beans::beans` (`n = 10,206` training grains). Render.
+Plot the 5 largest absolute loadings for each of `PC1` to `PC4`, one panel per component, colored by sign, as in Figure 16.6 of the chapter. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -515,7 +519,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: standalone-recipes-and-linear-projections-11
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to create a polished faceted horizontal bar chart of the top 5 predictors by absolute loading across PC1 through PC4 from pca_rec using ggplot2, reproducing Figure 16.6 without external helper packages. Clean predictor labels by replacing underscores with spaces, color bars by loading sign (\"Positive\" versus \"Negative\"), facet by component with free y-scales, use a minimal theme, and include a clear title, a subtitle noting that 4 components capture 96.2% of predictor variance (solidity -0.754 on PC3 and extent -0.908 on PC4), human-readable axis and legend labels, and a source caption naming beans::beans (n = 10,206 training grains). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot the 5 largest absolute loadings for each of PC1 to PC4, one panel per component, colored by sign, as in Figure 16.6 of the chapter. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -554,11 +558,36 @@ tidy(pca_rec, number = 4, type = "coef") |>
 
 ###
 
-Inspecting `PC3` and `PC4` reveals why 4 components explain `96.2%` of all 16 features: once `PC1` and `PC2` absorb size and elongation, `PC3` isolates surface boundary irregularity via `solidity` (`-0.754`) and `PC4` isolates bounding-box fill ratio via `extent` (`-0.908`).
+After `PC1` and `PC2` take size and elongation, `PC3` is mostly `solidity` and `PC4` is mostly `extent`. Each component captures a different aspect of bean shape.
 
 ### Exercise 12
 
-Commit your changes with a descriptive message such as `"Complete standalone recipes and linear projections"` and push.
+Describe what this graphic shows.
+
+```{r}
+#| label: standalone-recipes-and-linear-projections-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The chart shows the five predictors with the largest loadings on each of the first four principal components. Together the four components keep 96.2% of the variance: size for PC1, elongation for PC2, solidity for PC3, and extent for PC4.
+
+###
+
+PCA is unsupervised, so it never sees `class`. Yet `class` explains 85.8% of the variance in `PC1`, because size is much of what distinguishes the varieties.
+
+### Exercise 13
+
+Commit and push your changes with a clear message such as:
 
 ```default
 Complete standalone recipes and linear projections
@@ -567,10 +596,10 @@ Complete standalone recipes and linear projections
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: standalone-recipes-and-linear-projections-12
+#| label: standalone-recipes-and-linear-projections-13
 #| echo: false
 learnr2::question(
-  "Commit your changes with a descriptive message such as \"Complete standalone recipes and linear projections\" and push. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  "Commit and push your changes with a clear message such as: Complete standalone recipes and linear projections. In the bash Terminal, run git log --oneline -3. CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -586,15 +615,15 @@ b4e91c2 Complete standalone recipes and linear projections
 
 ###
 
-Standalone `prep()`, `bake()`, and `tidy()` calls let you audit distributional transformations and interpret component loadings before wrapping recipes inside full modeling workflows.
+Running a recipe on its own, outside a workflow, is how you inspect what each step does before you use it in a model.
 
 ## Nonlinear embeddings and workflow sets
 
-Uniform Manifold Approximation and Projection (UMAP) builds a local nearest-neighbor graph in high-dimensional space and optimizes a low-dimensional embedding to preserve neighborhood relationships, optionally incorporating outcome labels. Because nearest-neighbor graph construction scales superlinearly with sample size when repeated across tuning grids, we draw an explicit `5%` stratified subset (`678` beans) in this section so we can compare unsupervised and supervised UMAP, test neighbor sensitivity, and screen 9 workflows with **[workflowsets](https://workflowsets.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[tune](https://tune.tidymodels.org/)**, and **[yardstick](https://yardstick.tidymodels.org/)** in seconds.
+UMAP builds a nearest-neighbor graph of the data and finds a low-dimensional layout that keeps neighbors together, optionally using the outcome. Because it is slow, this section uses a 5% sample of the beans to compare UMAP variants and to screen 9 workflows with **[workflowsets](https://workflowsets.tidymodels.org/)**.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` with `#| warning: false`. With random seed `1604`, draw a `5%` sample `beans_small` stratified by `class`, then with random seed `1605` create a three-way validation split `small_split` (`75%` training `small_train`, `12.5%` validation `small_validation`, and `12.5%` testing `small_test`) along with `small_val`, and print the class counts and proportions in `beans_small` sorted from largest to smallest `n`. Render.
+Start a new chunk with `#| warning: false`. With seed 1604, take a 5% sample of each `class` as `beans_small`. With seed 1605, split it 75/12.5/12.5 into `small_split`, `small_train`, `small_validation`, `small_test`, and `small_val`. Count the classes. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -602,7 +631,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: nonlinear-embeddings-and-workflow-sets-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd with #| warning: false. With random seed 1604, draw a 5% sample beans_small stratified by class, then with random seed 1605 create a three-way validation split small_split (75% training small_train, 12.5% validation small_validation, and 12.5% testing small_test) along with small_val, and print the class counts and proportions in beans_small sorted from largest to smallest n. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk with #| warning: false. With seed 1604, take a 5% sample of each class as beans_small. With seed 1605, split it 75/12.5/12.5 into small_split, small_train, small_validation, small_test, and small_val. Count the classes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -630,13 +659,15 @@ beans_small |>
   mutate(prop = n / sum(n))
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-`beans_small` retains all 7 varieties in exact proportion (`678` grains total: `506` training, `86` validation, and `86` testing, from `177` `dermason` at `26.1%` to `26` `bombay` at `3.83%`), keeping UMAP graph optimization interactive while leaving smaller validation and test counts (`3` to `26` per class) with wider sampling uncertainty than the full 13,611-grain data.
+The sample keeps all 7 varieties in proportion, 678 beans in all. With only 86 validation beans, every result in this section has more sampling uncertainty than the full data would give.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it prepares a normalized baseline recipe `small_base_rec` (`class ~ .` on `small_train` with zero-variance removal and centering/scaling), fits both an unsupervised 4-component UMAP recipe and a supervised 4-component UMAP recipe (`outcome = "class"`) using `"pca"` initialization, `30` epochs, and integer seeds `1606` and `1607`, bakes `small_validation` into `umap_unsup_val` and `umap_sup_val`, and compares one-way ANOVA $R^2$ (`unsup_r_sq` versus `sup_r_sq`) across `UMAP1` through `UMAP4`. Render.
+Using a normalizing recipe on `small_train`, `small_base_rec`, compare unsupervised and supervised 4-component UMAP, with seeds 1606 and 1607. On `small_validation`, show how much of each component's variance `class` explains, and save the supervised result as `umap_sup_val`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -644,7 +675,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: nonlinear-embeddings-and-workflow-sets-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it prepares a normalized baseline recipe small_base_rec (class ~ . on small_train with zero-variance removal and centering/scaling), fits both an unsupervised 4-component UMAP recipe and a supervised 4-component UMAP recipe (outcome = \"class\") using \"pca\" initialization, 30 epochs, and integer seeds 1606 and 1607, bakes small_validation into umap_unsup_val and umap_sup_val, and compares one-way ANOVA R^2 (unsup_r_sq versus sup_r_sq) across UMAP1 through UMAP4. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Using a normalizing recipe on small_train, small_base_rec, compare unsupervised and supervised 4-component UMAP, with seeds 1606 and 1607. On small_validation, show how much of each component's variance class explains, and save the supervised result as umap_sup_val. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -696,13 +727,15 @@ tibble(
 )
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-While unsupervised UMAP already aligns `UMAP1` ($R^2 = 0.917$) and `UMAP2` (`0.851`) strongly with `class`, passing `outcome = "class"` during training strengthens class separation across the remaining coordinates (`UMAP2` rises to `0.889`, `UMAP3` from `0.674` to `0.794`, and `UMAP4` from `0.367` to `0.562`).
+Supervised UMAP uses the outcome while it builds the embedding. That raises the share of the variance in `UMAP4` explained by `class` from 0.367 to 0.562.
 
 ### Exercise 3
 
-Replace the code in that chunk so that it plots a 4-by-4 **ggforce** scatterplot matrix of `UMAP1` through `UMAP4` from `umap_sup_val` colored and filled by `class` using the `"Dark2"` palette with diagonal density panels and the title `"UMAP (supervised)"`, matching Figure 16.10 of the chapter. Render.
+Plot a scatterplot matrix of `UMAP1` to `UMAP4` from `umap_sup_val`, colored by `class`, as in Figure 16.10 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -710,7 +743,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: nonlinear-embeddings-and-workflow-sets-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it plots a 4-by-4 ggforce scatterplot matrix of UMAP1 through UMAP4 from umap_sup_val colored and filled by class using the \"Dark2\" palette with diagonal density panels and the title \"UMAP (supervised)\", matching Figure 16.10 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot a scatterplot matrix of UMAP1 to UMAP4 from umap_sup_val, colored by class, as in Figure 16.10 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -736,19 +769,44 @@ umap_sup_val |>
 
 ###
 
-Supervised UMAP pulls validation beans into tight, homogeneous islands separated by wide empty margins, reducing the multi-variety cluster mixing often seen in unsupervised manifold embeddings.
+Supervised UMAP pulls the varieties into tight islands separated by empty space. These are validation beans, which the embedding never saw.
 
 ### Exercise 4
 
-UMAP embeddings can shift substantially with the local neighborhood size `neighbors`. Replace the code in that chunk so that it evaluates 2-component supervised UMAP on `small_base_rec` (`"pca"` initialization, `30` epochs, integer seeds `1608` and `1609`) across `neighbors` values `5`, `15`, and `40`, baking `small_validation` each time and returning `neighbors`, `umap1_r_sq`, `umap2_r_sq`, `sd_umap1`, and `sd_umap2`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is the difference between unsupervised and supervised UMAP?
 
 ```{r}
 #| label: nonlinear-embeddings-and-workflow-sets-4
 #| echo: false
 learnr2::question(
-  "UMAP embeddings can shift substantially with the local neighborhood size neighbors. Replace the code in that chunk so that it evaluates 2-component supervised UMAP on small_base_rec (\"pca\" initialization, 30 epochs, integer seeds 1608 and 1609) across neighbors values 5, 15, and 40, baking small_validation each time and returning neighbors, umap1_r_sq, umap2_r_sq, sd_umap1, and sd_umap2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is the difference between unsupervised and supervised UMAP?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Unsupervised UMAP builds its embedding from the predictors alone. Supervised UMAP also uses the outcome, `class`, which pulls the varieties into tighter, better-separated groups.
+
+###
+
+Like PCA, UMAP is a single recipe step. It can be swapped into any workflow in place of another kind of preprocessing.
+
+### Exercise 5
+
+With seeds 1608 and 1609, build a 2-component supervised UMAP on `small_base_rec` with 5, 15, and 40 nearest neighbors. For each, show how much of each component's variance `class` explains, and each component's spread. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: nonlinear-embeddings-and-workflow-sets-5
+#| echo: false
+learnr2::question(
+  "With seeds 1608 and 1609, build a 2-component supervised UMAP on small_base_rec with 5, 15, and 40 nearest neighbors. For each, show how much of each component's variance class explains, and each component's spread. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -757,7 +815,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-4-answer
+#| label: nonlinear-embeddings-and-workflow-sets-5-answer
 #| echo: true
 map_dfr(c(5L, 15L, 40L), function(k) {
   baked <- small_base_rec |>
@@ -785,19 +843,19 @@ map_dfr(c(5L, 15L, 40L), function(k) {
 
 ###
 
-Very small neighborhoods (`neighbors = 5`) fragment local patches (`umap1_r_sq = 0.879`, `umap2_r_sq = 0.832`), whereas `neighbors = 15` balances both axes (`0.900` and `0.888`) and `neighbors = 40` emphasizes broader global separation (`umap1_r_sq = 0.921`, `sd_umap1 = 5.40`).
+Small neighborhoods break the data into local patches, while large ones emphasize broad separation. With 40 neighbors, `class` explains 0.921 of the variance in `UMAP1`.
 
-### Exercise 5
+### Exercise 6
 
-Now cross three preprocessors with three model families in a workflow set. Replace the code in that chunk so that it builds an unprepped normalized recipe `wf_base_rec` on `small_train` and derives `basic_rec` (filtering correlations above `0.999` so covariance matrices stay invertible), `pca_4_rec` (4 PCA components), and `umap_4_rec` (4 supervised UMAP components with `15` neighbors, `"pca"` initialization, `30` epochs, and seeds `1610` and `1611`), defines tuned classification specs for regularized discriminant analysis (`rda_spec`, `"klaR"` engine), multinomial regression (`glmnet_spec`, `"glmnet"` engine), and a single-layer neural network (`mlp_spec`, `"nnet"` engine with `60` epochs and `trace = FALSE`), crosses them into `bean_workflows`, and prints `wflow_id`. Render.
+Make a workflow set, `bean_workflows`, that crosses three recipes on `small_train` (no reduction, 4 PCA components, and 4 supervised UMAP components) with three tuned models: regularized discriminant analysis, multinomial regression, and a neural network. Show the workflow IDs. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-5
+#| label: nonlinear-embeddings-and-workflow-sets-6
 #| echo: false
 learnr2::question(
-  "Now cross three preprocessors with three model families in a workflow set. Replace the code in that chunk so that it builds an unprepped normalized recipe wf_base_rec on small_train and derives basic_rec (filtering correlations above 0.999 so covariance matrices stay invertible), pca_4_rec (4 PCA components), and umap_4_rec (4 supervised UMAP components with 15 neighbors, \"pca\" initialization, 30 epochs, and seeds 1610 and 1611), defines tuned classification specs for regularized discriminant analysis (rda_spec, \"klaR\" engine), multinomial regression (glmnet_spec, \"glmnet\" engine), and a single-layer neural network (mlp_spec, \"nnet\" engine with 60 epochs and trace = FALSE), crosses them into bean_workflows, and prints wflow_id. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Make a workflow set, bean_workflows, that crosses three recipes on small_train (no reduction, 4 PCA components, and 4 supervised UMAP components) with three tuned models: regularized discriminant analysis, multinomial regression, and a neural network. Show the workflow IDs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -806,7 +864,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-5-answer
+#| label: nonlinear-embeddings-and-workflow-sets-6-answer
 #| echo: true
 wf_base_rec <- recipe(class ~ ., data = small_train) |>
   step_zv(all_numeric_predictors()) |>
@@ -848,21 +906,23 @@ bean_workflows |>
   select(wflow_id)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-`workflow_set()` pairs all 3 preprocessors (`basic`, `pca`, and `umap`) with all 3 model specifications (`rda`, `glmnet`, and `mlp`) into 9 self-contained workflows ready for uniform validation tuning.
+Crossing 3 recipes with 3 models gives 9 workflows. Each workflow bundles its own preprocessing, so the projection is estimated only from the data the model is trained on.
 
-### Exercise 6
+### Exercise 7
 
-Replace the code in that chunk so that it tunes `bean_workflows` across a 3-point grid on `small_val` with seed `1612` evaluating multiclass `roc_auc` and `accuracy` into `bean_res`, ranks the best configuration per workflow by `"roc_auc"`, extracts `preprocessor` from `wflow_id`, and displays `rank`, `wflow_id`, `preprocessor`, `model`, and validation `mean` ROC AUC. Render.
+Tune every workflow in `bean_workflows` on `small_val` with a 3-point grid and seed 1612, measuring ROC AUC and accuracy, as `bean_res`. Rank the best result of each workflow by ROC AUC, as `rankings`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-6
+#| label: nonlinear-embeddings-and-workflow-sets-7
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it tunes bean_workflows across a 3-point grid on small_val with seed 1612 evaluating multiclass roc_auc and accuracy into bean_res, ranks the best configuration per workflow by \"roc_auc\", extracts preprocessor from wflow_id, and displays rank, wflow_id, preprocessor, model, and validation mean ROC AUC. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Tune every workflow in bean_workflows on small_val with a 3-point grid and seed 1612, measuring ROC AUC and accuracy, as bean_res. Rank the best result of each workflow by ROC AUC, as rankings. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -871,7 +931,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-6-answer
+#| label: nonlinear-embeddings-and-workflow-sets-7-answer
 #| echo: true
 bean_res <- bean_workflows |>
   workflow_map(
@@ -891,19 +951,19 @@ rankings
 
 ###
 
-Regularized classifiers on unreduced features top the validation set (`basic_rda` at `0.996` and `basic_glmnet` at `0.995`), yet 4-component `pca_mlp` (`0.993`) outperforms unreduced `basic_mlp` (`0.969`) by `0.024` ROC AUC and 4-component `umap_rda` matches `0.993` using one quarter of the predictor dimension.
+PCA lifts the neural network from 0.969 to 0.993 ROC AUC. For the best models, 4 components instead of 16 predictors cost almost nothing.
 
-### Exercise 7
+### Exercise 8
 
-Replace the code in that chunk so that it extracts the numerically best `"roc_auc"` tuning parameter row for both `"pca_rda"` and `"umap_rda"` from `bean_res`, binds them together with a `wflow_id` label, and prints the selected covariance regularization parameters. Render.
+Show the best tuning parameters by ROC AUC for `pca_rda` and `umap_rda`, saving the second as `umap_rda_best`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-7
+#| label: nonlinear-embeddings-and-workflow-sets-8
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it extracts the numerically best \"roc_auc\" tuning parameter row for both \"pca_rda\" and \"umap_rda\" from bean_res, binds them together with a wflow_id label, and prints the selected covariance regularization parameters. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show the best tuning parameters by ROC AUC for pca_rda and umap_rda, saving the second as umap_rda_best. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -912,7 +972,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-7-answer
+#| label: nonlinear-embeddings-and-workflow-sets-8-answer
 #| echo: true
 umap_rda_best <- bean_res |>
   extract_workflow_set_result("umap_rda") |>
@@ -931,19 +991,19 @@ bind_rows(
 
 ###
 
-In both 4-dimensional projections, regularized discriminant analysis selects `frac_common_cov = 1` (pooling class covariance matrices toward linear discriminant analysis) and `frac_identity = 0.5` (shrinking off-diagonal covariances halfway toward a spherical identity matrix).
+Both models choose a `frac_common_cov` of 1, which pools the class covariances as linear discriminant analysis does. Both also choose a `frac_identity` of 0.5, which shrinks the covariances halfway toward an identity matrix.
 
-### Exercise 8
+### Exercise 9
 
-Following the chapter's finalization pattern on a reduced-dimension discriminant model, replace the code in that chunk so that, with random seed `1613`, it extracts `"umap_rda"` from `bean_res`, finalizes it with `umap_rda_best`, fits it to the training partition and evaluates on the held-out testing partition of `small_split` (`umap_rda_final`), and collects the test-set metrics. Render.
+With seed 1613, finalize `umap_rda` with `umap_rda_best`, fit it on the training data of `small_split`, and evaluate it on the test data, as `umap_rda_final`. Show the test metrics. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-8
+#| label: nonlinear-embeddings-and-workflow-sets-9
 #| echo: false
 learnr2::question(
-  "Following the chapter's finalization pattern on a reduced-dimension discriminant model, replace the code in that chunk so that, with random seed 1613, it extracts \"umap_rda\" from bean_res, finalizes it with umap_rda_best, fits it to the training partition and evaluates on the held-out testing partition of small_split (umap_rda_final), and collects the test-set metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1613, finalize umap_rda with umap_rda_best, fit it on the training data of small_split, and evaluate it on the test data, as umap_rda_final. Show the test metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -952,7 +1012,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-8-answer
+#| label: nonlinear-embeddings-and-workflow-sets-9-answer
 #| echo: true
 set.seed(1613)
 umap_rda_final <- bean_res |>
@@ -965,19 +1025,19 @@ collect_metrics(umap_rda_final)
 
 ###
 
-Trained on `506` grains using just 4 supervised UMAP coordinates, finalized `umap_rda` achieves a held-out test multiclass `roc_auc` of `0.989` and overall test `accuracy` of `0.953`, closely matching its `0.993` validation ROC AUC without overfitting.
+On the held-out test beans, `umap_rda` reaches a ROC AUC of 0.989 and an accuracy of 0.953. That is close to its validation result, so the model did not overfit.
 
-### Exercise 9
+### Exercise 10
 
-Replace the code in that chunk so that it collects the held-out test-set predictions from `umap_rda_final` and summarizes test count `n`, `correct` classifications, and per-variety `accuracy` by `class`, sorted from lowest to highest `accuracy`. Render.
+Show the test accuracy of `umap_rda_final` for each `class`, from lowest to highest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-9
+#| label: nonlinear-embeddings-and-workflow-sets-10
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it collects the held-out test-set predictions from umap_rda_final and summarizes test count n, correct classifications, and per-variety accuracy by class, sorted from lowest to highest accuracy. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show the test accuracy of umap_rda_final for each class, from lowest to highest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -986,7 +1046,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-9-answer
+#| label: nonlinear-embeddings-and-workflow-sets-10-answer
 #| echo: true
 collect_predictions(umap_rda_final) |>
   summarize(
@@ -1000,19 +1060,19 @@ collect_predictions(umap_rda_final) |>
 
 ###
 
-`umap_rda` classifies `82` of `86` test grains accurately (`95.3%`), reaching `100%` accuracy on `seker` (`11 / 11`), `cali` (`11 / 11`), `barbunya` (`8 / 8`), and `bombay` (`3 / 3`), `96.2%` on `dermason` (`25 / 26`), and `88.9%` on `horoz` (`8 / 9`) and `sira` (`16 / 18`).
+The model classifies 82 of the 86 test beans correctly. Its weakest varieties are `horoz` and `sira`, each at 88.9%.
 
-### Exercise 10
+### Exercise 11
 
-Replace the code in that chunk so that it plots validation `mean` ROC AUC on the y-axis against `rank` on the x-axis from `rankings`, mapping `shape` to `preprocessor`, `color` to `model`, and adding vertical rotated `wflow_id` labels just below each point with a y-axis lower limit of `0.90`, matching Figure 16.11 of the chapter. Render.
+Plot the validation ROC AUC of each workflow in `rankings` against its rank, with shape showing the recipe, color showing the model, and a label on each point, as in Figure 16.11 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-10
+#| label: nonlinear-embeddings-and-workflow-sets-11
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it plots validation mean ROC AUC on the y-axis against rank on the x-axis from rankings, mapping shape to preprocessor, color to model, and adding vertical rotated wflow_id labels just below each point with a y-axis lower limit of 0.90, matching Figure 16.11 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot the validation ROC AUC of each workflow in rankings against its rank, with shape showing the recipe, color showing the model, and a label on each point, as in Figure 16.11 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1023,7 +1083,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-10-answer
+#| label: nonlinear-embeddings-and-workflow-sets-11-answer
 #| echo: true
 #| fig-alt: "Scatterplot of validation-set multiclass ROC AUC by rank from 1 to 9 across the nine bean workflows, with point shape indicating preprocessor and color indicating model family. The top six workflows cluster tightly between 0.989 and 0.996 ROC AUC, while basic_mlp (0.969) and umap_mlp (0.940) trail at ranks 8 and 9."
 rankings |>
@@ -1036,19 +1096,19 @@ rankings |>
 
 ###
 
-Plotting `rankings` shows a flat plateau across the top six workflows (`0.989` to `0.996` ROC AUC), demonstrating that compressing 16 correlated traits into 4 PCA or supervised UMAP coordinates sacrifices virtually no discriminative accuracy for `rda` or `glmnet` while dramatically aiding `pca_mlp`.
+The top six workflows sit on a flat plateau, from 0.989 to 0.996. The two neural networks without PCA trail at ranks 8 and 9.
 
-### Exercise 11
+### Exercise 12
 
-Improve the workflow-set validation ranking plot for publication. Replace raw snake_case identifiers with clean labels (`"Regularized Discriminant Analysis"`, `"Penalized Multinomial Regression"`, and `"Single-Layer Neural Network"` for models, and `"Unreduced (16 Features)"`, `"PCA (4 Components)"`, and `"Supervised UMAP (4 Components)"` for preprocessors), order workflows from highest to lowest validation ROC AUC on the y-axis, format the x-axis to three decimal places with **[scales](https://scales.r-lib.org/)**, use a minimal theme, and add an informative title, a subtitle citing the `0.996` top validation AUC, `pca_mlp`'s `+0.024` gain over `basic_mlp`, and `umap_rda`'s `0.989` held-out test AUC, clear axis/legend titles, and a source caption naming the `678`-bean stratified validation experiment. Render.
+Improve the plot. Give the models and recipes readable names, list the workflows on the y-axis from best to worst, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-11
+#| label: nonlinear-embeddings-and-workflow-sets-12
 #| echo: false
 learnr2::question(
-  "Improve the workflow-set validation ranking plot for publication. Replace raw snake_case identifiers with clean labels (\"Regularized Discriminant Analysis\", \"Penalized Multinomial Regression\", and \"Single-Layer Neural Network\" for models, and \"Unreduced (16 Features)\", \"PCA (4 Components)\", and \"Supervised UMAP (4 Components)\" for preprocessors), order workflows from highest to lowest validation ROC AUC on the y-axis, format the x-axis to three decimal places with scales, use a minimal theme, and add an informative title, a subtitle citing the 0.996 top validation AUC, pca_mlp's +0.024 gain over basic_mlp, and umap_rda's 0.989 held-out test AUC, clear axis/legend titles, and a source caption naming the 678-bean stratified validation experiment. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Give the models and recipes readable names, list the workflows on the y-axis from best to worst, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1059,7 +1119,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-11-answer
+#| label: nonlinear-embeddings-and-workflow-sets-12-answer
 #| echo: true
 #| fig-alt: "Horizontal point chart ranking nine feature-extraction and classification workflows on validation multiclass ROC AUC from 0.940 to 0.996. Unreduced RDA (0.996) and glmnet (0.995) lead slightly, 4-component PCA lifts the neural network from 0.969 to 0.993, and 4-component supervised UMAP with RDA reaches 0.993 validation AUC (0.989 on held-out test data)."
 rankings |>
@@ -1101,11 +1161,36 @@ rankings |>
 
 ###
 
-Evaluating feature-extraction recipes inside a **workflowsets** experiment makes the bias-variance and complexity trade-off explicit: collinearity-tolerant regularized models (`rda` and `glmnet`) already excel on all 16 predictors, whereas neural networks benefit substantially from orthogonal PCA features (`0.993` vs. `0.969`) and supervised UMAP compresses the predictor space fourfold with minimal loss (`0.989` test ROC AUC).
+Regularized models handle correlated predictors well, so they excel even with all 16. The neural network benefits most from the uncorrelated PCA components.
 
-### Exercise 12
+### Exercise 13
 
-Commit your changes with a descriptive message such as `"Complete nonlinear embeddings and workflow sets"` and push.
+Describe what this graphic shows.
+
+```{r}
+#| label: nonlinear-embeddings-and-workflow-sets-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The chart ranks nine workflows by validation ROC AUC, from 0.940 to 0.996. PCA lifts the neural network from 0.969 to 0.993, and supervised UMAP with RDA reaches 0.993, with 0.989 on the test data.
+
+###
+
+Dimensionality reduction is a preprocessing choice to compare, not a guaranteed gain. A workflow set tests it against the unreduced data for each model.
+
+### Exercise 14
+
+Commit and push your changes with a clear message such as:
 
 ```default
 Complete nonlinear embeddings and workflow sets
@@ -1114,10 +1199,10 @@ Complete nonlinear embeddings and workflow sets
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: nonlinear-embeddings-and-workflow-sets-12
+#| label: nonlinear-embeddings-and-workflow-sets-14
 #| echo: false
 learnr2::question(
-  "Commit your changes with a descriptive message such as \"Complete nonlinear embeddings and workflow sets\" and push. In the bash Terminal, run git log --oneline -3. CP/CR.",
+  "Commit and push your changes with a clear message such as: Complete nonlinear embeddings and workflow sets. In the bash Terminal, run git log --oneline -3. CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1133,13 +1218,13 @@ b4e91c2 Complete standalone recipes and linear projections
 
 ###
 
-Pairing standalone `prep()` and `bake()` diagnostics during exploration with resampling-guarded `workflow_set()` tuning during modeling prevents data leakage whenever dimensionality reduction enters a predictive pipeline.
+The beans data come from a 2020 computer-vision study by Koklu and Ozkan, who measured the shape of each bean from images.
 
 ## Summary
 
-This tutorial covered [Chapter 16: Dimensionality Reduction](https://www.tmwr.org/dimensionality.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to audit multicollinearity and skewness in high-dimensional predictors, use standalone `prep()`, `bake()`, and `tidy()` calls to inspect recipes and PCA loadings, contrast linear projections (PCA and ICA) with unsupervised and supervised UMAP embeddings, and screen dimensionality-reduction workflows across multiple classifiers with **workflowsets**.
+This tutorial covered [Chapter 16: Dimensionality Reduction](https://www.tmwr.org/dimensionality.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You checked the bean predictors for correlation and skew, inspected recipes and PCA loadings on their own, compared PCA, ICA, and UMAP, and screened the reduced features across three classifiers with **workflowsets**.
 
-For a deeper mathematical and empirical comparison of linear and nonlinear projection methods, read Chapter 6 of Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection: A Practical Approach for Predictive Models*](https://bookdown.org/max/FES/numeric-many-to-many.html). To explore the graph-theoretic foundations of UMAP and the computer-vision pipeline behind `beans`, consult McInnes, Healy, and Melville's paper "[UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction](https://arxiv.org/abs/1802.03426)" and Koklu and Ozkan's 2020 study "[Multiclass Classification of Dry Beans Using Computer Vision and Machine Learning Techniques](https://doi.org/10.1016/j.compag.2020.105507)" in *Computers and Electronics in Agriculture*.
+For more, read Chapter 6 of Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection*](https://bookdown.org/max/FES/numeric-many-to-many.html), McInnes, Healy, and Melville's paper "[UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction](https://arxiv.org/abs/1802.03426)," and Koklu and Ozkan's study "[Multiclass Classification of Dry Beans Using Computer Vision and Machine Learning Techniques](https://doi.org/10.1016/j.compag.2020.105507)."
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1165,7 +1250,7 @@ Your answer should look like `https://github.com/your-github-username/dimensiona
 
 ###
 
-Your completed report traces dimensionality reduction from raw correlated pixel morphology ($r = 1.000$ between `area` and `convex_area`) through 4-component PCA (`96.2%` variance retained) and supervised UMAP (`0.989` held-out test ROC AUC).
+Four principal components keep 96.2% of the variance in 16 bean measurements. That compression is the promise of dimensionality reduction.
 
 ### Exercise 2
 
@@ -1193,7 +1278,7 @@ Your answer should look like `https://your-github-username.github.io/dimensional
 
 ###
 
-Always estimate feature-extraction steps inside resampling splits—via standalone `prep()` on the training split for visual exploration and inside a `workflow()` or `workflow_set()` for model tuning—so test observations never leak into learned projections.
+Estimate feature extraction on the training data only, and inside a workflow when tuning. Otherwise the test data leak into the learned projection.
 
 ## Your Answers
 

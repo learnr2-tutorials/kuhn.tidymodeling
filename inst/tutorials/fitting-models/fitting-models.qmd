@@ -36,7 +36,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 6: Fitting Models with parsnip](https://www.tmwr.org/models.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to separate a model's mathematical structure from its computational engine, inspect and tidy parameter estimates across ordinary and regularized regression, and generate standardized tibble predictions across regression and classification engines.
+This tutorial covers [Chapter 6: Fitting Models with parsnip](https://www.tmwr.org/models.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn to specify a model by its type, engine, and mode, to tidy its estimates, and to make predictions that look the same whatever engine fits the model. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -74,7 +74,7 @@ analysis_files
 
 ###
 
-Traditional R modeling packages require memorizing heterogeneous interfaces—some accept only formulas while others accept only numeric design matrices. **[parsnip](https://parsnip.tidymodels.org/)** unifies model specification around three components: the mathematical *model type*, the software *computational engine*, and the prediction *mode*.
+Traditional R modeling packages use different interfaces, some taking formulas and others only numeric matrices. **[parsnip](https://parsnip.tidymodels.org/)** specifies every model by three parts: its *model type*, its computational *engine*, and its *mode*.
 
 ### Exercise 2
 
@@ -109,15 +109,15 @@ library(scales)
 
 ###
 
-Loading **tidymodels** attaches **parsnip**, **[rsample](https://rsample.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, and **[modeldata](https://modeldata.tidymodels.org/)**, while engine packages like **glmnet** and **ranger** and extension packages like **discrim** supply specialized algorithms behind the same unified syntax.
+Loading **tidymodels** attaches **parsnip**, **[rsample](https://rsample.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, and **[modeldata](https://modeldata.tidymodels.org/)**. Engine packages like **glmnet** and **ranger** and extension packages like **discrim** supply the algorithms behind the same syntax.
 
 ## Specifying and Fitting Models with parsnip
 
-Before referencing any dataset, **parsnip** lets you declare what mathematical model you want, which underlying package should estimate it, and how standardized hyperparameter names translate to engine-specific arguments. This section builds the chapter's `ames` split, translates model specifications across multiple engines, compares formula and matrix fitting interfaces, and tidies ordinary versus lasso-penalized regression coefficients.
+**parsnip** lets you declare a model, the package that fits it, and its settings before touching any data. This section builds the chapter's `ames` split, fits linear models through several engines, and tidies their coefficients.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that loads `ames` from **modeldata**, transforms `Sale_Price` to its base-10 logarithm, creates an 80/20 split stratified by `Sale_Price` with random seed `502` (`ames_train` and `ames_test`), and summarizes row count `n`, mean `Sale_Price`, and standard deviation of `Sale_Price` for each split. Render.
+Add a chunk that loads `ames` and replaces `Sale_Price` with its base-10 log. With seed 502, split it 80/20 into `ames_train` and `ames_test`, stratified on `Sale_Price`. Show the number of rows, mean, and standard deviation of `Sale_Price` in each split. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -125,7 +125,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads ames from modeldata, transforms Sale_Price to its base-10 logarithm, creates an 80/20 split stratified by Sale_Price with random seed 502 (ames_train and ames_test), and summarizes row count n, mean Sale_Price, and standard deviation of Sale_Price for each split. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that loads ames and replaces Sale_Price with its base-10 log. With seed 502, split it 80/20 into ames_train and ames_test, stratified on Sale_Price. Show the number of rows, mean, and standard deviation of Sale_Price in each split. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -158,11 +158,11 @@ bind_rows(
 
 ###
 
-Stratified 80/20 splitting assigns `2,342` homes to `ames_train` (`mean = 5.22`, `sd = 0.176`, corresponding to about \$166,382) and `588` homes to `ames_test` (`mean = 5.22`, `sd = 0.182`), matching the exact setup used from Chapter 6 onward in the book.
+Stratified splitting puts 2,342 homes in `ames_train` and 588 in `ames_test`, both with a mean log price of 5.22. The book uses this same split from Chapter 6 onward.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it specifies a linear regression model across three computational engines—`"lm"`, `"glmnet"` with regularization `penalty` set to `1`, and `"stan"`—and prints the translated **parsnip** fit template for each specification. Render.
+Specify a linear regression with three engines, "lm", "glmnet" with a penalty of 1, and "stan". Show how **parsnip** translates each one for its package. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -170,7 +170,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it specifies a linear regression model across three computational engines—\"lm\", \"glmnet\" with regularization penalty set to 1, and \"stan\"—and prints the translated parsnip fit template for each specification. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Specify a linear regression with three engines, \"lm\", \"glmnet\" with a penalty of 1, and \"stan\". Show how parsnip translates each one for its package. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -188,11 +188,11 @@ linear_reg() |> set_engine("stan") |> translate()
 
 ###
 
-Even though `stats` and **[rstanarm](https://mc-stan.org/rstanarm/)** expect `formula` and `data` arguments whereas **glmnet** accepts only numeric `x` and `y` objects with `family = "gaussian"`, **parsnip** lets you declare all three with the same linear regression specification while holding data slots open with placeholders.
+**stats** and **[rstanarm](https://mc-stan.org/rstanarm/)** expect a formula and data, while **glmnet** takes only numeric `x` and `y`. **parsnip** declares all three with the same specification and leaves the data as placeholders until the fit.
 
 ### Exercise 3
 
-Replace the code in that chunk so that it specifies a regression random forest with `1000` `trees`, a minimum split size `min_n` of `5`, and the `"ranger"` engine with engine-specific option `verbose = TRUE`, and prints the translated fit template. Render.
+Specify a regression random forest with 1,000 trees, a minimum node size of 5, the "ranger" engine, and the engine option `verbose = TRUE`. Show its translated fit template. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -200,7 +200,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it specifies a regression random forest with 1000 trees, a minimum split size min_n of 5, and the \"ranger\" engine with engine-specific option verbose = TRUE, and prints the translated fit template. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Specify a regression random forest with 1,000 trees, a minimum node size of 5, the \"ranger\" engine, and the engine option verbose = TRUE. Show its translated fit template. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -219,11 +219,11 @@ rand_forest(trees = 1000, min_n = 5) |>
 
 ###
 
-**parsnip** maps standardized *main arguments* like `trees = 1000` and `min_n = 5` to **ranger**'s native `num.trees` and `min.node.size`, passes `verbose = TRUE` as an *engine-specific argument*, and automatically configures `num.threads = 1` and a random seed.
+*Main arguments* like the number of trees get standard names, which **parsnip** maps to each engine's own, such as `num.trees` for **ranger**. Options like `verbose` are *engine-specific arguments* and pass through unchanged.
 
 ### Exercise 4
 
-Replace the code in that chunk so that after preparing `ames_train` (base-10 logarithm of `Sale_Price`, 80/20 stratified split with random seed `502`), it fits an ordinary least squares linear regression (`"lm"` engine) of `Sale_Price` on `Longitude` and `Latitude` both via the formula interface (`lm_form_fit`) and via the `x`/`y` interface (`lm_xy_fit`), and displays a three-row tibble comparing `term`, `form_estimate`, `xy_estimate`, and `abs_diff`. Render.
+Fit a linear regression of `Sale_Price` on `Longitude` and `Latitude` in `ames_train` twice, once with the formula interface as `lm_form_fit` and once with the `x` and `y` interface as `lm_xy_fit`. Show the two sets of estimates side by side, with their difference. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -231,7 +231,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that after preparing ames_train (base-10 logarithm of Sale_Price, 80/20 stratified split with random seed 502), it fits an ordinary least squares linear regression (\"lm\" engine) of Sale_Price on Longitude and Latitude both via the formula interface (lm_form_fit) and via the x/y interface (lm_xy_fit), and displays a three-row tibble comparing term, form_estimate, xy_estimate, and abs_diff. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit a linear regression of Sale_Price on Longitude and Latitude in ames_train twice, once with the formula interface as lm_form_fit and once with the x and y interface as lm_xy_fit. Show the two sets of estimates side by side, with their difference. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -270,11 +270,11 @@ tibble(
 
 ###
 
-Both interfaces produce identical estimates—an intercept of `-303.0`, a `Longitude` slope of `-2.07`, and a `Latitude` slope of `2.71` (`abs_diff = 0`)—though when qualitative predictors are present, the formula interface creates indicator variables automatically whereas the `x`/`y` interface passes pre-encoded data unchanged.
+Both interfaces give identical estimates, a `Longitude` slope of -2.07 and a `Latitude` slope of 2.71. With qualitative predictors, though, only the formula interface makes the indicator variables for you.
 
 ### Exercise 5
 
-Replace the code in that chunk so that it extracts the underlying `lm` engine object from `lm_form_fit` and prints its parameter variance-covariance matrix along with the class, column names, and values of the base R summary coefficient table. Render.
+Extract the underlying `lm` object from `lm_form_fit`. Show its variance-covariance matrix, and the class, column names, and values of its base R coefficient table. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -282,7 +282,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-5
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it extracts the underlying lm engine object from lm_form_fit and prints its parameter variance-covariance matrix along with the class, column names, and values of the base R summary coefficient table. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Extract the underlying lm object from lm_form_fit. Show its variance-covariance matrix, and the class, column names, and values of its base R coefficient table. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -304,11 +304,11 @@ param_est
 
 ###
 
-Base R returns a numeric `matrix` (`"Estimate"`, `"Std. Error"`, `"t value"`, `"Pr(>|t|)"`) that buries predictor labels in row names and embeds the test statistic type inside `"Pr(>|t|)"`. Note also the chapter's warning: inspect diagnostics on the extracted engine object, but never pass that raw engine object directly to a prediction routine lest preprocessing steps be bypassed.
+Base R returns a numeric matrix that hides the predictor names in row names. Inspect the extracted engine object, but never pass it to a prediction function, since that can skip preprocessing steps.
 
 ### Exercise 6
 
-Replace the code in that chunk so that it converts `lm_form_fit` into a tidy tibble with 95% confidence intervals (`conf.int = TRUE`). Render.
+Tidy `lm_form_fit` into a tibble with 95% confidence intervals. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -316,7 +316,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-6
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it converts lm_form_fit into a tidy tibble with 95% confidence intervals (conf.int = TRUE). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Tidy lm_form_fit into a tibble with 95% confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -332,11 +332,11 @@ tidy(lm_form_fit, conf.int = TRUE)
 
 ###
 
-**broom** standardizes column names (`term`, `estimate`, `std.error`, `statistic`, `p.value`, `conf.low`, `conf.high`) across models: in Ames, `Longitude` has a slope of `-2.07` (95% CI `-2.33` to `-1.82`, $p = 1.40 \times 10^{-55}$) and `Latitude` has a slope of `2.71` (95% CI `2.36` to `3.06`, $p = 9.29 \times 10^{-49}$), indicating higher prices farther west and north.
+**broom** gives every model the same columns, such as `term`, `estimate`, and `p.value`. Both slopes are far from zero, so prices are higher farther west and north.
 
 ### Exercise 7
 
-Standardize `Longitude`, `Latitude`, `Gr_Liv_Area`, and `Year_Built` in `ames_train` to mean `0` and standard deviation `1` (`ames_train_std`), fit an ordinary least squares model (`"lm"` engine) predicting `Sale_Price` from those four standardized numeric predictors plus categorical `Bldg_Type`, and tidy the non-intercept terms with 95% confidence intervals sorted by absolute `estimate` from largest to smallest. Render.
+Standardize `Longitude`, `Latitude`, `Gr_Liv_Area`, and `Year_Built` in `ames_train`, as `ames_train_std`. Fit a linear regression, `lm_multi`, of `Sale_Price` on those four and `Bldg_Type`. Show the slopes with 95% confidence intervals, largest in absolute size first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -344,7 +344,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-7
 #| echo: false
 learnr2::question(
-  "Standardize Longitude, Latitude, Gr_Liv_Area, and Year_Built in ames_train to mean 0 and standard deviation 1 (ames_train_std), fit an ordinary least squares model (\"lm\" engine) predicting Sale_Price from those four standardized numeric predictors plus categorical Bldg_Type, and tidy the non-intercept terms with 95% confidence intervals sorted by absolute estimate from largest to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Standardize Longitude, Latitude, Gr_Liv_Area, and Year_Built in ames_train, as ames_train_std. Fit a linear regression, lm_multi, of Sale_Price on those four and Bldg_Type. Show the slopes with 95% confidence intervals, largest in absolute size first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -369,11 +369,11 @@ tidy(lm_multi, conf.int = TRUE) |>
 
 ###
 
-Once living area (`Gr_Liv_Area` slope `+0.0981`, about 25.3% higher price per standard deviation), building age (`Year_Built` slope `+0.0814`), and building type (`Bldg_TypeDuplex` `-0.115`, `Bldg_TypeTwnhs` `-0.100`) are accounted for, `Longitude` drops to `-0.00162` with a 95% confidence interval (`-0.00597` to `0.00273`) spanning zero.
+Standardizing puts the slopes on one scale, so their sizes can be compared directly. Once living area, age, and building type are in the model, the `Longitude` slope drops to -0.00162, and its interval spans zero.
 
 ### Exercise 8
 
-Replace the code in that chunk so that it also fits a lasso regularized linear regression (`"glmnet"` engine with `penalty = 0.01` and `mixture = 1`) using the exact same formula on `ames_train_std`, joins its non-intercept coefficients to the `"lm"` coefficients, and displays `term`, `ols_estimate`, `lasso_estimate`, and `zeroed_out` (`lasso_estimate == 0`). Render.
+Also fit a lasso regression, `glmnet_multi`, with the "glmnet" engine, a penalty of 0.01, and a mixture of 1, using the same formula on `ames_train_std`. Show each slope from both fits, and whether the lasso set it to zero. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -381,7 +381,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-8
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it also fits a lasso regularized linear regression (\"glmnet\" engine with penalty = 0.01 and mixture = 1) using the exact same formula on ames_train_std, joins its non-intercept coefficients to the \"lm\" coefficients, and displays term, ols_estimate, lasso_estimate, and zeroed_out (lasso_estimate == 0). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Also fit a lasso regression, glmnet_multi, with the \"glmnet\" engine, a penalty of 0.01, and a mixture of 1, using the same formula on ames_train_std. Show each slope from both fits, and whether the lasso set it to zero. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -410,11 +410,11 @@ tidy(lm_multi) |>
 
 ###
 
-Even though **glmnet** natively lacks a formula interface, **parsnip** automatically expands `Bldg_Type` into four indicator columns behind the scenes: at `penalty = 0.01` (standardized name for $\lambda$), lasso zeroes out `Longitude`, `Bldg_TypeTwoFmCon`, and `Bldg_TypeTwnhsE` while retaining `Gr_Liv_Area` (`0.0914`) and `Year_Built` (`0.0757`).
+**glmnet** has no formula interface, so **parsnip** makes the four `Bldg_Type` indicators for it. At this penalty, the lasso sets three slopes to zero, including `Longitude`.
 
 ### Exercise 9
 
-Replace the code in that chunk so that it compares ordinary least squares (`penalty = 0`, `"lm"` engine) against lasso fits (`"glmnet"` engine, `mixture = 1`) at `penalty` values `0.001`, `0.01`, and `0.05` on `ames_train_std`, summarizing the count of nonzero non-intercept slopes (`nonzero_terms`), total absolute slope sum (`l1_norm`), `Gr_Liv_Area` slope, and `Bldg_TypeDuplex` slope at each penalty. Render.
+Compare ordinary least squares with lasso fits at penalties of 0.001, 0.01, and 0.05 on `ames_train_std`. For each, show the number of nonzero slopes, the sum of their absolute values, and the `Gr_Liv_Area` and `Bldg_TypeDuplex` slopes. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -422,7 +422,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: specifying-and-fitting-models-with-parsnip-9
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it compares ordinary least squares (penalty = 0, \"lm\" engine) against lasso fits (\"glmnet\" engine, mixture = 1) at penalty values 0.001, 0.01, and 0.05 on ames_train_std, summarizing the count of nonzero non-intercept slopes (nonzero_terms), total absolute slope sum (l1_norm), Gr_Liv_Area slope, and Bldg_TypeDuplex slope at each penalty. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compare ordinary least squares with lasso fits at penalties of 0.001, 0.01, and 0.05 on ames_train_std. For each, show the number of nonzero slopes, the sum of their absolute values, and the Gr_Liv_Area and Bldg_TypeDuplex slopes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -463,11 +463,11 @@ bind_rows(
 
 ###
 
-Raising `penalty` shrinks the $L_1$ norm of non-intercept slopes monotonically from `0.452` (`8` active terms under `"lm"`) to `0.426` (`7` terms at `0.001`), `0.274` (`5` terms at `0.01`), and `0.104` (`2` terms—only `Gr_Liv_Area` at `0.0597` and `Year_Built`—at `0.05`).
+As the penalty grows, the lasso keeps fewer terms, from 8 under ordinary least squares to 2 at a penalty of 0.05. The sum of the absolute slopes shrinks with it.
 
 ### Exercise 10
 
-Replace the code in that chunk so that it creates a horizontal dot plot comparing the non-intercept slope estimates from `lm_multi` (`"OLS (lm)"`) and `glmnet_multi` (`"Lasso (glmnet, penalty = 0.01)"`), with predictor terms on the y-axis, slope estimates on the x-axis, and a dashed vertical line at `0`. Render.
+Replace the code with a horizontal dot plot of the slopes from the least squares and lasso fits, one row per term, with a dashed line at zero. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -475,7 +475,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: specifying-and-fitting-models-with-parsnip-10
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it creates a horizontal dot plot comparing the non-intercept slope estimates from lm_multi (\"OLS (lm)\") and glmnet_multi (\"Lasso (glmnet, penalty = 0.01)\"), with predictor terms on the y-axis, slope estimates on the x-axis, and a dashed vertical line at 0. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a horizontal dot plot of the slopes from the least squares and lasso fits, one row per term, with a dashed line at zero. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -506,11 +506,11 @@ bind_rows(
 
 ###
 
-Because **broom** places parameter labels in a `term` column rather than matrix row names, combining coefficient tables across `"lm"` and `"glmnet"` requires zero custom matrix reshaping before plotting.
+**broom** puts the term names in a `term` column instead of row names. That makes it easy to stack the two coefficient tables and plot them together.
 
 ### Exercise 11
 
-Improve the coefficient comparison plot so it is publication-ready: order predictor terms from lowest to highest OLS slope, replace raw indicator names with readable labels (such as `"Duplex vs. 1-Family"`, `"Living Area (1 SD)"`, `"Year Built (1 SD)"`), add horizontal 95% confidence interval bars for OLS alongside the point estimates for both engines, use a minimal theme, and add a clear title, subtitle, axis and legend titles, and a source caption naming `modeldata::ames` (`2,342` training homes). Render.
+Improve the plot. Order the terms by their least squares slope, give them readable labels, and add 95% confidence intervals for the least squares slopes. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -518,7 +518,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: specifying-and-fitting-models-with-parsnip-11
 #| echo: false
 learnr2::question(
-  "Improve the coefficient comparison plot so it is publication-ready: order predictor terms from lowest to highest OLS slope, replace raw indicator names with readable labels (such as \"Duplex vs. 1-Family\", \"Living Area (1 SD)\", \"Year Built (1 SD)\"), add horizontal 95% confidence interval bars for OLS alongside the point estimates for both engines, use a minimal theme, and add a clear title, subtitle, axis and legend titles, and a source caption naming modeldata::ames (2,342 training homes). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Order the terms by their least squares slope, give them readable labels, and add 95% confidence intervals for the least squares slopes. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -585,9 +585,34 @@ bind_rows(ols_tidy, lasso_tidy) |>
 
 ###
 
-Notice that the two predictors whose OLS 95% confidence intervals already straddle zero (`Longitude` and `Townhouse End-Unit`) plus the small `2-Family Conversion` indicator are the exact three terms pruned to `0` by **glmnet** at `penalty = 0.01`.
+The lasso drops `Longitude`, the end-unit townhouse indicator, and the small two-family conversion indicator. The first two already have least squares intervals that cross zero.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: specifying-and-fitting-models-with-parsnip-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot compares the slope of each standardized predictor under ordinary least squares and under the lasso at a penalty of 0.01. Living area and year built have the largest positive slopes in both, and the lasso sets three small terms to zero.
+
+###
+
+The lasso adds the sum of the absolute slopes, times the penalty, to the quantity it minimizes. That pushes small, noisy slopes all the way to zero, which ordinary least squares never does.
+
+### Exercise 13
 
 Commit your changes to `analysis.qmd` with a clear message and push to GitHub:
 
@@ -598,7 +623,7 @@ Specify, translate, and tidy parsnip linear models
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: specifying-and-fitting-models-with-parsnip-12
+#| label: specifying-and-fitting-models-with-parsnip-13
 #| echo: false
 learnr2::question(
   "Commit your changes to analysis.qmd with a clear message and push to GitHub: Specify, translate, and tidy parsnip linear models In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -617,15 +642,15 @@ c4f82e1 Specify, translate, and tidy parsnip linear models
 
 ###
 
-Saving clean checkpoints after verifying model specifications makes it easy to experiment with alternative engines in the next section without losing earlier diagnostics.
+**parsnip** calls the lasso's lambda the `penalty` and its blend of lasso and ridge the `mixture`. These standard names stay the same for every engine that fits penalized models.
 
 ## Making Predictions and Switching Engines
 
-For predictions, **parsnip** enforces three strict guarantees across every engine: the output is always a tibble, column names follow a predictable leading-dot convention (`.pred`, `.pred_lower`, `.pred_upper`, `.pred_class`, `.pred_{level}`), and output rows always align one-to-one with `new_data`. This section verifies those guarantees on `ames_test` and `bivariate_test` and shows how switching engines reveals nonlinear spatial structure in Ames home prices.
+**parsnip** predictions always come as a tibble, with column names that start with a dot and one row per row of new data. This section checks these rules and switches engines to find nonlinear patterns in Ames prices.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that slices the first `5` rows of `ames_test` into `ames_test_small` and binds observed `Sale_Price` alongside point predictions (`.pred`), 95% confidence intervals (`conf_lower`, `conf_upper`), and 95% prediction intervals (`.pred_lower`, `.pred_upper`) from `lm_form_fit` (`Sale_Price ~ Longitude + Latitude`), plus interval widths `conf_width` and `pred_width`. Render.
+Start a new chunk that takes the first 5 rows of `ames_test` as `ames_test_small`. Show the true `Sale_Price` alongside predictions from `lm_form_fit` with their 95% confidence and prediction intervals, and the width of each interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -633,7 +658,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: making-predictions-and-switching-engines-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that slices the first 5 rows of ames_test into ames_test_small and binds observed Sale_Price alongside point predictions (.pred), 95% confidence intervals (conf_lower, conf_upper), and 95% prediction intervals (.pred_lower, .pred_upper) from lm_form_fit (Sale_Price ~ Longitude + Latitude), plus interval widths conf_width and pred_width. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that takes the first 5 rows of ames_test as ames_test_small. Show the true Sale_Price alongside predictions from lm_form_fit with their 95% confidence and prediction intervals, and the width of each interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -662,11 +687,11 @@ ames_test_small |>
 
 ###
 
-Leading dots in `.pred`, `.pred_lower`, and `.pred_upper` prevent name collisions when binding predictions back to `new_data`: for row 1 (`Sale_Price = 5.02`), the 95% confidence interval for the mean surface is narrow (`5.21` to `5.23`, width `0.0217`), whereas the 95% prediction interval for an individual house spans `4.91` to `5.54` (width `0.629`, nearly 29 times wider).
+For row 1, the prediction interval for a single house is nearly 29 times as wide as the confidence interval for the mean. The leading dots in names like `.pred_lower` keep them from colliding with the data's own columns.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it creates a copy of `ames_test_small` (`Sale_Price`, `Longitude`, `Latitude`) with `Longitude` set to missing (`NA`) in row `2`, binds the point predictions from `lm_form_fit`, and displays all `5` rows to verify **parsnip**'s row-preservation rule. Render.
+Copy `ames_test_small` with `Longitude` set to missing in row 2. Show all 5 rows with their predictions from `lm_form_fit`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -674,7 +699,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: making-predictions-and-switching-engines-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it creates a copy of ames_test_small (Sale_Price, Longitude, Latitude) with Longitude set to missing (NA) in row 2, binds the point predictions from lm_form_fit, and displays all 5 rows to verify parsnip's row-preservation rule. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Copy ames_test_small with Longitude set to missing in row 2. Show all 5 rows with their predictions from lm_form_fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -695,19 +720,44 @@ ames_missing |>
 
 ###
 
-Whereas many base R prediction routines drop incomplete rows by default and break column alignment, **parsnip** always pads missing inputs with `NA` in `.pred` at row `2` so the returned tibble retains all `5` rows in exact input order.
+Many base R prediction functions drop incomplete rows, which breaks the alignment with the data. **parsnip** returns `NA` for row 2 instead, so the output keeps all 5 rows in order.
 
 ### Exercise 3
 
-Replace the code in that chunk so that it fits a regression decision tree (`min_n = 2`, `"rpart"` engine, `"regression"` mode) to `Sale_Price ~ Longitude + Latitude` on `ames_train` (`tree_fit`) and binds `Sale_Price`, the linear model predictions (`lm_pred`), and the decision tree predictions (`tree_pred`) on `ames_test_small`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what does **parsnip** promise about the predictions it returns?
 
 ```{r}
 #| label: making-predictions-and-switching-engines-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it fits a regression decision tree (min_n = 2, \"rpart\" engine, \"regression\" mode) to Sale_Price ~ Longitude + Latitude on ames_train (tree_fit) and binds Sale_Price, the linear model predictions (lm_pred), and the decision tree predictions (tree_pred) on ames_test_small. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what does parsnip promise about the predictions it returns?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+**parsnip** always returns predictions as a tibble, with predictable column names that start with a dot, like `.pred`. The output has one row for each row of new data, in the same order, even when a row has missing values.
+
+###
+
+Because every engine returns the same columns, the code that binds and scores predictions works unchanged when you switch models. That makes comparing many models cheap.
+
+### Exercise 4
+
+Fit a regression decision tree, `tree_fit`, with the "rpart" engine and a minimum node size of 2, to `Sale_Price` on `Longitude` and `Latitude` in `ames_train`. Show the true price and the predictions of both the linear model and the tree for `ames_test_small`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: making-predictions-and-switching-engines-4
+#| echo: false
+learnr2::question(
+  "Fit a regression decision tree, tree_fit, with the \"rpart\" engine and a minimum node size of 2, to Sale_Price on Longitude and Latitude in ames_train. Show the true price and the predictions of both the linear model and the tree for ames_test_small. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -716,7 +766,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: making-predictions-and-switching-engines-3-answer
+#| label: making-predictions-and-switching-engines-4-answer
 #| echo: true
 tree_fit <- decision_tree(min_n = 2) |>
   set_engine("rpart") |>
@@ -731,19 +781,19 @@ ames_test_small |>
 
 ###
 
-Outside the three-line model specification, the fitting and prediction pipeline is identical: on `ames_test_small`, `tree_fit` assigns `5.15` to rows 1–2 and `5.32` to rows 3–5 by partitioning Ames into rectangular coordinate regions.
+Only the model specification changed, and the fitting and prediction code stayed the same. The tree predicts 5.15 for rows 1 and 2 and 5.32 for rows 3 to 5, because it splits Ames into rectangular regions.
 
-### Exercise 4
+### Exercise 5
 
-Expand the spatial comparison across all `588` homes in `ames_test` by fitting four regression models to `Sale_Price ~ Longitude + Latitude` on `ames_train`—linear regression (`"lm"`), multivariate adaptive regression splines (`num_terms = 10`, `"earth"` engine), decision tree (`min_n = 2`, `"rpart"` engine), and random forest (`trees = 500`, `min_n = 5`, `"ranger"` engine, with random seed `502`)—and summarizing test-set `n`, `rmse`, and `rsq` sorted from lowest to highest `rmse`. Render.
+Using `Longitude` and `Latitude` alone, add MARS with 10 terms and a 500-tree random forest, with a minimum node size of 5 and seed 502, to the linear model and the tree. Save all four models' test predictions as `all_preds`. Show each model's test RMSE and R-squared, lowest RMSE first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: making-predictions-and-switching-engines-4
+#| label: making-predictions-and-switching-engines-5
 #| echo: false
 learnr2::question(
-  "Expand the spatial comparison across all 588 homes in ames_test by fitting four regression models to Sale_Price ~ Longitude + Latitude on ames_train—linear regression (\"lm\"), multivariate adaptive regression splines (num_terms = 10, \"earth\" engine), decision tree (min_n = 2, \"rpart\" engine), and random forest (trees = 500, min_n = 5, \"ranger\" engine, with random seed 502)—and summarizing test-set n, rmse, and rsq sorted from lowest to highest rmse. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Using Longitude and Latitude alone, add MARS with 10 terms and a 500-tree random forest, with a minimum node size of 5 and seed 502, to the linear model and the tree. Save all four models' test predictions as all_preds. Show each model's test RMSE and R-squared, lowest RMSE first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -752,7 +802,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: making-predictions-and-switching-engines-4-answer
+#| label: making-predictions-and-switching-engines-5-answer
 #| echo: true
 mars_fit <- mars(num_terms = 10) |>
   set_engine("earth") |>
@@ -782,21 +832,23 @@ all_preds |>
   arrange(rmse)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Using geographic coordinates alone, a flat linear plane explains just 18.9% of test-set variance (`rmse = 0.164`), whereas nonlinear spline hinges (`rmse = 0.136`, `rsq = 0.445`), a single regression tree (`rmse = 0.125`, `rsq = 0.527`), and a 500-tree random forest (`rmse = 0.0973`, `rsq = 0.714`) capture localized neighborhood price pockets.
+Using location alone, linear regression reaches a test R-squared of just 0.189, and the random forest reaches 0.714. Flexible models capture local pockets of high and low prices that a flat plane cannot.
 
-### Exercise 5
+### Exercise 6
 
-Replace the code in that chunk so that it converts both `Sale_Price` and `.pred` in `all_preds` back to raw US dollars ($10^{\text{Sale\_Price}}$ and $10^{\text{.pred}}$) and summarizes median absolute dollar error (`median_abs_err`), 90th-percentile absolute dollar error (`p90_abs_err`), and dollar root mean squared error (`rmse_usd`) across the four models, sorted from lowest to highest `rmse_usd`. Render.
+Convert `Sale_Price` and the predictions in `all_preds` back to dollars. Show each model's median absolute error, 90th percentile absolute error, and RMSE in dollars, lowest RMSE first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: making-predictions-and-switching-engines-5
+#| label: making-predictions-and-switching-engines-6
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it converts both Sale_Price and .pred in all_preds back to raw US dollars (10^Sale_Price and 10^.pred) and summarizes median absolute dollar error (median_abs_err), 90th-percentile absolute dollar error (p90_abs_err), and dollar root mean squared error (rmse_usd) across the four models, sorted from lowest to highest rmse_usd. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Convert Sale_Price and the predictions in all_preds back to dollars. Show each model's median absolute error, 90th percentile absolute error, and RMSE in dollars, lowest RMSE first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -805,7 +857,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: making-predictions-and-switching-engines-5-answer
+#| label: making-predictions-and-switching-engines-6-answer
 #| echo: true
 all_preds |>
   mutate(
@@ -824,19 +876,19 @@ all_preds |>
 
 ###
 
-Switching from `"lm"` to `"ranger"` on `(Longitude, Latitude)` cuts median absolute error in half—from \$36,433 to \$17,960—and reduces dollar RMSE from \$75,990 to \$42,246 without changing a single line of data preparation or prediction-binding code.
+Switching from linear regression to a random forest cuts the median error about in half, from \$36,433 to \$17,960. Nothing else in the code had to change.
 
-### Exercise 6
+### Exercise 7
 
-Test **parsnip**'s classification prediction types and **discrim** extension models using `bivariate` (`bivariate_train` and `bivariate_test`) from **modeldata**. Replace the code in that chunk so that it loads `bivariate`, fits a linear discriminant analysis classifier (`"MASS"` engine, `"classification"` mode) on `Class ~ A + B` in `bivariate_train`, and binds `Class`, hard class predictions (`type = "class"`), and class probability predictions (`type = "prob"`) for the first `5` rows of `bivariate_test`. Render.
+Fit a linear discriminant analysis classifier with the "MASS" engine to `Class` on `A` and `B` in `bivariate_train`. Show the true class, predicted class, and class probabilities for the first 5 rows of `bivariate_test`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: making-predictions-and-switching-engines-6
+#| label: making-predictions-and-switching-engines-7
 #| echo: false
 learnr2::question(
-  "Test parsnip's classification prediction types and discrim extension models using bivariate (bivariate_train and bivariate_test) from modeldata. Replace the code in that chunk so that it loads bivariate, fits a linear discriminant analysis classifier (\"MASS\" engine, \"classification\" mode) on Class ~ A + B in bivariate_train, and binds Class, hard class predictions (type = \"class\"), and class probability predictions (type = \"prob\") for the first 5 rows of bivariate_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit a linear discriminant analysis classifier with the \"MASS\" engine to Class on A and B in bivariate_train. Show the true class, predicted class, and class probabilities for the first 5 rows of bivariate_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -845,7 +897,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: making-predictions-and-switching-engines-6-answer
+#| label: making-predictions-and-switching-engines-7-answer
 #| echo: true
 data(bivariate, package = "modeldata")
 
@@ -864,19 +916,19 @@ biv_small |>
 
 ###
 
-Unlike packages that return character matrices or single-class probability vectors, **parsnip** always returns `.pred_class` for hard classifications and one `.pred_{level}` column per factor level (`.pred_One` and `.pred_Two`, summing to `1.00`, such as `0.663` and `0.337` on row 1).
+**parsnip** always returns `.pred_class` for predicted classes and one `.pred_` column per class level for probabilities. In row 1, `.pred_One` is 0.663 and `.pred_Two` is 0.337, which add to 1.
 
-### Exercise 7
+### Exercise 8
 
-Replace the code in that chunk so that it fits both logistic regression (`"glm"` engine) and linear discriminant analysis (`"MASS"` engine from **discrim**) to `Class ~ A + B` on `bivariate_train` (`1,009` rows) and summarizes test-set `accuracy` and `roc_auc` across all `710` rows of `bivariate_test`. Render.
+Fit a logistic regression and a linear discriminant analysis to `Class` on `A` and `B` in `bivariate_train`. Show each model's accuracy and ROC AUC on `bivariate_test`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: making-predictions-and-switching-engines-7
+#| label: making-predictions-and-switching-engines-8
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it fits both logistic regression (\"glm\" engine) and linear discriminant analysis (\"MASS\" engine from discrim) to Class ~ A + B on bivariate_train (1,009 rows) and summarizes test-set accuracy and roc_auc across all 710 rows of bivariate_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit a logistic regression and a linear discriminant analysis to Class on A and B in bivariate_train. Show each model's accuracy and ROC AUC on bivariate_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -885,7 +937,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: making-predictions-and-switching-engines-7-answer
+#| label: making-predictions-and-switching-engines-8-answer
 #| echo: true
 glm_cls_fit <- logistic_reg() |>
   set_engine("glm") |>
@@ -907,19 +959,19 @@ tibble(
 
 ###
 
-Keeping discriminant analysis models in the **discrim** extension package keeps **parsnip**'s dependency footprint small while preserving identical output structure: on `bivariate_test`, logistic regression reaches `0.769` accuracy (`roc_auc = 0.803`) while linear discriminant analysis reaches `0.725` accuracy (`roc_auc = 0.809`).
+Discriminant analysis lives in the **discrim** extension package, which keeps **parsnip** small. Logistic regression has the higher accuracy, 0.769, while discriminant analysis has the slightly higher ROC AUC, 0.809.
 
-### Exercise 8
+### Exercise 9
 
-Return to the four spatial regression models in `all_preds` (`ames_test`, `n = 588`) and summarize the number of distinct predicted values (`distinct_preds`), minimum `.pred`, maximum `.pred`, and ratio of predicted standard deviation to observed `Sale_Price` standard deviation (`sd_ratio`) for each model, sorted from most to fewest `distinct_preds`. Render.
+Return to `all_preds`. For each model, show the number of distinct predictions, the smallest and largest prediction, and the ratio of the predictions' standard deviation to that of `Sale_Price`, most distinct predictions first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: making-predictions-and-switching-engines-8
+#| label: making-predictions-and-switching-engines-9
 #| echo: false
 learnr2::question(
-  "Return to the four spatial regression models in all_preds (ames_test, n = 588) and summarize the number of distinct predicted values (distinct_preds), minimum .pred, maximum .pred, and ratio of predicted standard deviation to observed Sale_Price standard deviation (sd_ratio) for each model, sorted from most to fewest distinct_preds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Return to all_preds. For each model, show the number of distinct predictions, the smallest and largest prediction, and the ratio of the predictions' standard deviation to that of Sale_Price, most distinct predictions first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -928,7 +980,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: making-predictions-and-switching-engines-8-answer
+#| label: making-predictions-and-switching-engines-9-answer
 #| echo: true
 all_preds |>
   summarize(
@@ -943,19 +995,19 @@ all_preds |>
 
 ###
 
-`Decision Tree (rpart)` outputs only `13` unique predicted values across `588` test houses (one constant mean per terminal leaf), whereas `Linear Regression (lm)` outputs `586` distinct values compressed into a narrow `5.01`–`5.33` band (`sd_ratio = 0.391`) and `Random Forest (ranger)` spans `4.77`–`5.73` (`sd_ratio = 0.866`).
+The tree makes only 13 distinct predictions across 588 houses, one for each leaf. Linear regression's predictions vary only 0.391 times as much as the true prices, so they never reach the extremes.
 
-### Exercise 9
+### Exercise 10
 
-Compare systematic prediction bias at the extremes of the housing market by filtering `all_preds` to `Linear Regression (lm)` and `Random Forest (ranger)`, grouping `Sale_Price` into `4` equal-sized quartiles (`price_quartile`) within each model, and summarizing `n`, `mean_obs`, `mean_pred`, and `mean_residual` (`Sale_Price - .pred`). Render.
+For the linear model and the random forest in `all_preds`, split the homes into quartiles of `Sale_Price`. Show the number of homes, mean true price, mean prediction, and mean residual in each quartile. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: making-predictions-and-switching-engines-9
+#| label: making-predictions-and-switching-engines-10
 #| echo: false
 learnr2::question(
-  "Compare systematic prediction bias at the extremes of the housing market by filtering all_preds to Linear Regression (lm) and Random Forest (ranger), grouping Sale_Price into 4 equal-sized quartiles (price_quartile) within each model, and summarizing n, mean_obs, mean_pred, and mean_residual (Sale_Price - .pred). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "For the linear model and the random forest in all_preds, split the homes into quartiles of Sale_Price. Show the number of homes, mean true price, mean prediction, and mean residual in each quartile. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -964,7 +1016,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: making-predictions-and-switching-engines-9-answer
+#| label: making-predictions-and-switching-engines-10-answer
 #| echo: true
 all_preds |>
   filter(model %in% c("Linear Regression (lm)", "Random Forest (ranger)")) |>
@@ -981,46 +1033,11 @@ all_preds |>
 
 ###
 
-Because affluent and modest neighborhoods in Ames do not follow a single northwest gradient, `"lm"` overpredicts bottom-quartile homes by `-0.185` log10 units and underpredicts top-quartile homes by `+0.189`, whereas `"ranger"` cuts those mean residuals to `-0.0667` in quartile 1, `0.00003` in quartile 2, and `+0.0426` in quartile 4.
-
-### Exercise 10
-
-Replace the code in that chunk so that it plots observed `Sale_Price` (y-axis) against predicted `.pred` (x-axis) across `ames_test` (`n = 588`), faceted across all four models in `all_preds`, with semi-transparent points and a dashed 45-degree identity line. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: making-predictions-and-switching-engines-10
-#| echo: false
-learnr2::question(
-  "Replace the code in that chunk so that it plots observed Sale_Price (y-axis) against predicted .pred (x-axis) across ames_test (n = 588), faceted across all four models in all_preds, with semi-transparent points and a dashed 45-degree identity line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
-  type = "reflection",
-  allow_image = TRUE,
-  allow_text = FALSE,
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: making-predictions-and-switching-engines-10-answer
-#| echo: true
-#| fig-alt: "Four-panel scatter plot of observed versus predicted base-10 log sale price for 588 Ames test homes across Decision Tree (rpart), Linear Regression (lm), MARS Splines (earth), and Random Forest (ranger). Linear Regression forms a narrow vertical cloud between 5.01 and 5.33, Decision Tree forms 13 discrete vertical stripes, MARS spreads predictions farther along the diagonal, and Random Forest clusters tightly along the 45-degree identity line."
-all_preds |>
-  ggplot(aes(x = .pred, y = Sale_Price)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  geom_point(alpha = 0.35) +
-  facet_wrap(~ model)
-```
-
-###
-
-Plotting `.pred` against `Sale_Price` makes each algorithm's inductive bias immediately visible: a narrow vertical slice for `"lm"`, `13` vertical columns corresponding to terminal leaves for `"rpart"`, piecewise spline bends for `"earth"`, and tight alignment along the diagonal for `"ranger"`.
+Linear regression overpredicts the cheapest quarter of homes by 0.185 on the log scale and underpredicts the priciest quarter by 0.189. The random forest shrinks both biases, because Ames prices do not follow one simple gradient.
 
 ### Exercise 11
 
-Improve the four-model test prediction plot so it is publication-ready: convert both axes to raw US dollars ($10^x$) on base-10 logarithmic scales with dollar tick labels (`\$50k`, `\$150k`, `\$500k`), order the four panels from highest to lowest RMSE with each panel header displaying its model name, RMSE, and $R^2$, enforce equal coordinate aspect ratios (`coord_equal`), apply a minimal theme, and add a title, subtitle, axis labels, and source caption naming `modeldata::ames` (`588` held-out test homes). Render.
+Replace the code with a plot of true `Sale_Price` against the predictions, one panel per model in `all_preds`, with see-through points and a dashed 45-degree line. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1028,7 +1045,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: making-predictions-and-switching-engines-11
 #| echo: false
 learnr2::question(
-  "Improve the four-model test prediction plot so it is publication-ready: convert both axes to raw US dollars (10^x) on base-10 logarithmic scales with dollar tick labels ($50k, $150k, $500k), order the four panels from highest to lowest RMSE with each panel header displaying its model name, RMSE, and R^2, enforce equal coordinate aspect ratios (coord_equal), apply a minimal theme, and add a title, subtitle, axis labels, and source caption naming modeldata::ames (588 held-out test homes). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a plot of true Sale_Price against the predictions, one panel per model in all_preds, with see-through points and a dashed 45-degree line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1040,6 +1057,41 @@ learnr2::question(
 
 ```{r}
 #| label: making-predictions-and-switching-engines-11-answer
+#| echo: true
+#| fig-alt: "Four-panel scatter plot of observed versus predicted base-10 log sale price for 588 Ames test homes across Decision Tree (rpart), Linear Regression (lm), MARS Splines (earth), and Random Forest (ranger). Linear Regression forms a narrow vertical cloud between 5.01 and 5.33, Decision Tree forms 13 discrete vertical stripes, MARS spreads predictions farther along the diagonal, and Random Forest clusters tightly along the 45-degree identity line."
+all_preds |>
+  ggplot(aes(x = .pred, y = Sale_Price)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(alpha = 0.35) +
+  facet_wrap(~ model)
+```
+
+###
+
+Each panel shows its algorithm's habits: a narrow band for linear regression, 13 vertical columns for the tree, bends for MARS, and points near the diagonal for the random forest.
+
+### Exercise 12
+
+Improve the plot. Show both axes in dollars on log scales, with an equal aspect ratio, and put each model's RMSE and R-squared in its panel label, highest RMSE first. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: making-predictions-and-switching-engines-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Show both axes in dollars on log scales, with an equal aspect ratio, and put each model's RMSE and R-squared in its panel label, highest RMSE first. Add a title, axis labels, a subtitle that states the main finding, and a caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: making-predictions-and-switching-engines-12-answer
 #| echo: true
 #| fig-alt: "Publication-quality four-panel log-dollar scatter plot comparing predicted and observed sale prices for 588 held-out Ames homes ordered from Linear Regression (RMSE = 0.164, R^2 = 0.189) to MARS Splines (RMSE = 0.136, R^2 = 0.445), Decision Tree (RMSE = 0.125, R^2 = 0.527), and Random Forest (RMSE = 0.097, R^2 = 0.714). Across prices from $50k to over $500k, Random Forest tracks the 1:1 line closely while Linear Regression compresses predictions near $100k-$215k."
 panel_metrics <- all_preds |>
@@ -1085,9 +1137,34 @@ all_preds |>
 
 ###
 
-Enforcing `coord_equal` on matching dollar limits prevents visual distortion of the 45-degree line and highlights how **parsnip**'s standardized interface lets you focus on substantive model comparison rather than package-specific syntax quirks.
+An equal aspect ratio keeps the 45-degree line at 45 degrees, so the panels compare fairly. Because **parsnip** gives every engine the same interface, the work went into comparing models rather than learning syntax.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: making-predictions-and-switching-engines-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows true against predicted sale prices for 588 test homes under four models that use only longitude and latitude. Linear regression squeezes its predictions into a narrow band, while the random forest tracks the 45-degree line most closely, raising test R-squared from 0.189 to 0.714.
+
+###
+
+A random forest averages many trees, each fit to a bootstrap sample of the data. Averaging smooths out the blocky predictions that a single tree makes.
+
+### Exercise 14
 
 Commit your changes to `analysis.qmd` with a clear message and push to GitHub:
 
@@ -1098,7 +1175,7 @@ Compare parsnip predictions and switch modeling engines
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: making-predictions-and-switching-engines-12
+#| label: making-predictions-and-switching-engines-14
 #| echo: false
 learnr2::question(
   "Commit your changes to analysis.qmd with a clear message and push to GitHub: Compare parsnip predictions and switch modeling engines In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1117,13 +1194,13 @@ c4f82e1 Specify, translate, and tidy parsnip linear models
 
 ###
 
-Your repository now documents both halves of Chapter 6: specifying and tidying models across engines, and generating predictable tibble predictions across regression and classification tasks.
+Changing a model in **parsnip** means changing only its specification. The code that fits, predicts, and scores stays the same across engines.
 
 ## Summary
 
-This tutorial covered [Chapter 6: Fitting Models with parsnip](https://www.tmwr.org/models.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to specify model types, computational engines, and modes, inspect translated fit templates, extract engine diagnostics and tidy parameter tables with **broom**, and generate consistent tibble predictions and intervals across **lm**, **glmnet**, **earth**, **rpart**, **ranger**, and **discrim**.
+This tutorial covered [Chapter 6: Fitting Models with parsnip](https://www.tmwr.org/models.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You learned to specify models by type, engine, and mode, to tidy their estimates with **broom**, and to make consistent predictions across engines for regression and classification.
 
-To explore every model type, engine, and hyperparameter available across CRAN **parsnip** extension packages, browse the searchable [tidymodels Model Finder](https://www.tidymodels.org/find/parsnip/). For the mathematical foundations of coordinate-descent lasso regularization behind the `"glmnet"` engine, read Friedman, Hastie, and Tibshirani's 2010 paper "[Regularization Paths for Generalized Linear Models via Coordinate Descent](https://www.jstatsoft.org/article/view/v033i01)" in the *Journal of Statistical Software*.
+To find every model type and engine that **parsnip** supports, browse the [tidymodels Model Finder](https://www.tidymodels.org/find/parsnip/). For the method behind the `"glmnet"` engine, read Friedman, Hastie, and Tibshirani's 2010 paper "[Regularization Paths for Generalized Linear Models via Coordinate Descent](https://www.jstatsoft.org/article/view/v033i01)" in the *Journal of Statistical Software*.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1149,7 +1226,7 @@ Your answer should look like `https://github.com/your-github-username/fitting-mo
 
 ###
 
-Chapter 7 builds directly on the `lm_model` and `ames_train` objects you constructed here by bundling preprocessing steps and **parsnip** model specifications together inside a unified model `workflow`.
+The models here predict log price, because `Sale_Price` was logged before the split. To report a prediction in dollars, raise 10 to the power of `.pred`, as in the dollar-error table.
 
 ### Exercise 2
 
@@ -1177,7 +1254,7 @@ Your answer should look like `https://your-github-username.github.io/fitting-mod
 
 ###
 
-Publishing a rendered HTML report alongside version-controlled Quarto source lets collaborators inspect your model comparisons without re-running computational engines locally.
+**parsnip** separates what a model is from how it is fit. The same linear regression can be fit by **stats**, **glmnet**, or **rstanarm** by changing one line.
 
 ## Your Answers
 

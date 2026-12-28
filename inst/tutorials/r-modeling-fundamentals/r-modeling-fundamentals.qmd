@@ -30,7 +30,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 3: A Review of R Modeling Fundamentals](https://www.tmwr.org/base-r.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how R's symbolic model formulas specify roles, indicator variables, and interactions, how to diagnose, compare, and generate predictions from base R linear models, and how to standardize heterogeneous R model outputs with tidy data frames, list columns, and the tidymodels metapackage.
+This tutorial covers [Chapter 3: A Review of R Modeling Fundamentals](https://www.tmwr.org/base-r.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how R's model formulas encode roles, factors, and interactions, how to compare and predict from base R linear models, and how tidy outputs make different models work alike. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -68,7 +68,7 @@ analysis_files
 
 ###
 
-Symbolic model formulas, design matrices, and data frames entered the S language in the 1992 *White Book* by John Chambers and Trevor Hastie, and those core modeling conventions remain the foundation of statistical modeling in R today.
+Model formulas, design matrices, and data frames entered the S language in the 1992 *White Book* by John Chambers and Trevor Hastie. These conventions remain the foundation of modeling in R today.
 
 ### Exercise 2
 
@@ -97,15 +97,15 @@ library(rpart)
 
 ###
 
-Loading **tidymodels** attaches a coordinated set of modeling and data-wrangling packages—including **[broom](https://broom.tidymodels.org/)**, **[modeldata](https://modeldata.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[purrr](https://purrr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)**—through a single metapackage call.
+Loading **tidymodels** attaches a set of modeling and data-wrangling packages, including **[broom](https://broom.tidymodels.org/)**, **[modeldata](https://modeldata.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[purrr](https://purrr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)**.
 
 ## Symbolic formulas and linear models
 
-In R, a symbolic model formula such as `rate ~ temp + species` simultaneously selects columns, assigns outcome and predictor roles, and encodes qualitative factors into numeric indicator columns. This section applies base R linear models, nested hypothesis tests, inline formula transformations, and prediction policies to the experimental `crickets` dataset from **modeldata**.
+In R, a model formula such as `rate ~ temp + species` picks the columns, gives them roles, and turns factors into numeric indicator columns. This section fits base R linear models to the `crickets` data from **modeldata**.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that loads `crickets` from **modeldata** and summarizes the sample size `n`, minimum and maximum ambient temperature `temp` (in degrees Celsius), and mean and standard deviation of chirp `rate` (chirps per minute) for each `species`. Render.
+Add a chunk that loads `crickets` from **modeldata** and summarizes, for each `species`, the number of recordings, the range of `temp`, and the mean and standard deviation of `rate`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -113,7 +113,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads crickets from modeldata and summarizes the sample size n, minimum and maximum ambient temperature temp (in degrees Celsius), and mean and standard deviation of chirp rate (chirps per minute) for each species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that loads crickets from modeldata and summarizes, for each species, the number of recordings, the range of temp, and the mean and standard deviation of rate. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -139,11 +139,11 @@ crickets |>
 
 ###
 
-Across the `31` experimental recordings (`14` for *O. exclamationis* from `20.8` to `30.4` degrees Celsius and `17` for *O. niveus* from `17.2` to `28.6` degrees Celsius), *O. exclamationis* averages `85.6` chirps per minute (`SD = 11.7`) versus `62.4` (`SD = 13.0`) for *O. niveus*.
+*O. exclamationis* chirps faster on average, 85.6 chirps per minute against 62.4 for *O. niveus*. Its recordings were also made at warmer temperatures.
 
 ### Exercise 2
 
-Examine how R's formula machinery encodes the factor `species` and a two-way interaction into a numeric design matrix. Replace the code in that chunk so that it constructs the model matrix for `rate ~ (temp + species)^2` on `crickets`, converts it to a tibble, and displays rows `1` through `3` alongside rows `15` through `17`. Render.
+Replace the code in that chunk so that it shows the design matrix R builds for a model of `rate` on `temp`, `species`, and their interaction. Show rows 1 to 3 and 15 to 17. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -151,7 +151,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-2
 #| echo: false
 learnr2::question(
-  "Examine how R's formula machinery encodes the factor species and a two-way interaction into a numeric design matrix. Replace the code in that chunk so that it constructs the model matrix for rate ~ (temp + species)^2 on crickets, converts it to a tibble, and displays rows 1 through 3 alongside rows 15 through 17. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it shows the design matrix R builds for a model of rate on temp, species, and their interaction. Show rows 1 to 3 and 15 to 17. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -171,11 +171,11 @@ model.matrix(rate ~ (temp + species)^2, data = crickets) |>
 
 ###
 
-Because `"O. exclamationis"` is the first factor level (the reference level), R leaves it out and creates a binary column `speciesO. niveus` equal to `0` in rows `1`–`3` and `1` in rows `15`–`17`, multiplying it by `temp` (`17.2`, `18.3`, `18.3`) to form the interaction column `temp:speciesO. niveus`.
+*O. exclamationis* is the first level, so R leaves it out as the reference and adds an indicator column, `speciesO. niveus`, that is 1 for *O. niveus*. The interaction column multiplies that indicator by `temp`.
 
 ### Exercise 3
 
-Fit the two-way interaction linear regression of `rate` on `(temp + species)^2` in `crickets` (`interaction_fit`) alongside the star-shortcut specification `rate ~ temp * species` (`star_fit`). Replace the code in that chunk so that it tidies `interaction_fit` and adds a column `diff_from_star` measuring the absolute difference between the two models' coefficient estimates. Render.
+Replace the code in that chunk so that it fits the interaction model twice, once written as `rate ~ (temp + species)^2` and once as `rate ~ temp * species`, and compares their coefficients. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -183,7 +183,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-3
 #| echo: false
 learnr2::question(
-  "Fit the two-way interaction linear regression of rate on (temp + species)^2 in crickets (interaction_fit) alongside the star-shortcut specification rate ~ temp * species (star_fit). Replace the code in that chunk so that it tidies interaction_fit and adds a column diff_from_star measuring the absolute difference between the two models' coefficient estimates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits the interaction model twice, once written as rate ~ (temp + species)^2 and once as rate ~ temp * species, and compares their coefficients. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -205,11 +205,11 @@ tidy(interaction_fit) |>
 
 ###
 
-Both two-predictor shortcuts expand to identical four-term models (`diff_from_star = 0`), estimating a temperature slope of `3.75` chirps per minute per degree Celsius for *O. exclamationis* and a slope difference of `-0.234` (`SE = 0.201`, `p = 0.254`) for *O. niveus*.
+The two formulas expand to the same four-term model, so every coefficient matches. The slope for *O. niveus* differs from that of *O. exclamationis* by only -0.234 chirps per minute per degree.
 
 ### Exercise 4
 
-Test whether the species-by-temperature interaction term is statistically warranted. Replace the code in that chunk so that it fits both the reduced parallel-slopes model `rate ~ temp + species` (`main_effect_fit`) and `interaction_fit` on `crickets`, then tidies the nested analysis-of-variance F-test comparing them. Render.
+Replace the code in that chunk so that it tests whether the interaction is needed, comparing the interaction model with the parallel-slopes model of `rate` on `temp` and `species`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -217,7 +217,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-4
 #| echo: false
 learnr2::question(
-  "Test whether the species-by-temperature interaction term is statistically warranted. Replace the code in that chunk so that it fits both the reduced parallel-slopes model rate ~ temp + species (main_effect_fit) and interaction_fit on crickets, then tidies the nested analysis-of-variance F-test comparing them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it tests whether the interaction is needed, comparing the interaction model with the parallel-slopes model of rate on temp and species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -238,11 +238,11 @@ tidy(anova(main_effect_fit, interaction_fit))
 
 ###
 
-Adding the interaction reduces the residual sum of squares from `89.3` (`28` degrees of freedom) to `85.1` (`27` degrees of freedom), yielding $F = 1.36$ and `p.value = 0.254`—weak evidence against equal slopes, so the simpler main-effects model is retained.
+The F-test gives a p-value of 0.254, weak evidence against equal slopes. So the simpler model, with one slope for both species, is kept.
 
 ### Exercise 5
 
-Inspect the coefficient estimates, standard errors, test statistics, p-values, and 95% confidence intervals of the reduced `main_effect_fit` model on `crickets`. Replace the code in that chunk so that it fits `main_effect_fit` and returns its tidied coefficient table with 95% confidence bounds. Render.
+Replace the code in that chunk so that it fits the parallel-slopes model and shows its coefficients with 95% confidence intervals. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -250,7 +250,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-5
 #| echo: false
 learnr2::question(
-  "Inspect the coefficient estimates, standard errors, test statistics, p-values, and 95% confidence intervals of the reduced main_effect_fit model on crickets. Replace the code in that chunk so that it fits main_effect_fit and returns its tidied coefficient table with 95% confidence bounds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits the parallel-slopes model and shows its coefficients with 95% confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -270,11 +270,11 @@ tidy(main_effect_fit, conf.int = TRUE)
 
 ###
 
-Chirp rate rises by `3.60` chirps per minute per degree Celsius (`95% CI: 3.40 to 3.80`, $p = 2.49 \times 10^{-25}$), while *O. niveus* averages `10.1` fewer chirps per minute than *O. exclamationis* (`95% CI: -11.6 to -8.56`), and the negative intercept of `-7.21` at `0` degrees Celsius warns against extrapolating below the observed `17.2`–`30.4` degrees Celsius range.
+Chirp rate rises 3.60 chirps per minute per degree, and *O. niveus* chirps 10.1 fewer per minute. The negative intercept, -7.21, is a warning against extrapolating far below the observed temperatures.
 
 ### Exercise 6
 
-Verify that the residual assumptions of `main_effect_fit` hold well enough to trust its inferential p-values. Replace the code in that chunk so that it combines the model-level R-squared, adjusted R-squared, and residual standard deviation `sigma` with observation-level residual summaries (`max_abs_resid`, `sd_std_resid`, and `max_cooksd`) into a single one-row tibble. Render.
+Replace the code in that chunk so that it checks the fit of the parallel-slopes model, combining its R-squared and residual standard deviation with summaries of its residuals and Cook's distances. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -282,7 +282,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-6
 #| echo: false
 learnr2::question(
-  "Verify that the residual assumptions of main_effect_fit hold well enough to trust its inferential p-values. Replace the code in that chunk so that it combines the model-level R-squared, adjusted R-squared, and residual standard deviation sigma with observation-level residual summaries (max_abs_resid, sd_std_resid, and max_cooksd) into a single one-row tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it checks the fit of the parallel-slopes model, combining its R-squared and residual standard deviation with summaries of its residuals and Cook's distances. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -310,11 +310,11 @@ bind_cols(
 
 ###
 
-Ambient temperature and species explain `99.0%` of the variance in chirp rate ($R^2 = 0.990$, residual $\sigma = 1.79$ chirps per minute), with every observation lying within `3.78` chirps per minute of its fitted line and a maximum Cook's distance of `0.172`.
+Temperature and species explain 99.0% of the variance in chirp rate. No observation lies more than 3.78 chirps per minute from its fitted line.
 
 ### Exercise 7
 
-Because `+` and `*` have symbolic meanings inside R formulas, literal arithmetic on a predictor must be protected inside the identity wrapper. Replace the code in that chunk so that it fits a main-effects linear model of `rate` on Fahrenheit temperature `(temp * 9 / 5) + 32` (protected as literal math inside the formula) plus `species`, and returns the tidied coefficients. Render.
+Replace the code in that chunk so that it fits the parallel-slopes model with temperature converted to Fahrenheit inside the formula. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -322,7 +322,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-7
 #| echo: false
 learnr2::question(
-  "Because + and * have symbolic meanings inside R formulas, literal arithmetic on a predictor must be protected inside the identity wrapper. Replace the code in that chunk so that it fits a main-effects linear model of rate on Fahrenheit temperature (temp * 9 / 5) + 32 (protected as literal math inside the formula) plus species, and returns the tidied coefficients. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits the parallel-slopes model with temperature converted to Fahrenheit inside the formula. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -342,11 +342,11 @@ tidy(fahrenheit_fit)
 
 ###
 
-Rescaling Celsius to Fahrenheit inline divides the temperature slope by `1.8` from `3.60` to `2.00` chirps per minute per degree Fahrenheit ($t = 37.0$), leaves the species offset unchanged at `-10.1` chirps per minute, and shifts the `0`-degree Fahrenheit intercept to `-71.3`.
+Inside a formula, `+` and `*` have symbolic meanings, so arithmetic on a predictor must be wrapped in `I()`. In Fahrenheit, the slope falls from 3.60 to 2.00 chirps per minute per degree.
 
 ### Exercise 8
 
-Use `main_effect_fit` to predict chirp rates for `"O. exclamationis"` across integer temperatures `15` through `20` degrees Celsius. Replace the code in that chunk so that it builds a six-row tibble `new_values` with `species = "O. exclamationis"` and `temp = 15:20` and appends the predicted chirp rate `pred_rate`. Render.
+Replace the code in that chunk so that it uses the parallel-slopes model to predict chirp rates for *O. exclamationis* at each whole temperature from 15 to 20 degrees. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -354,7 +354,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-8
 #| echo: false
 learnr2::question(
-  "Use main_effect_fit to predict chirp rates for \"O. exclamationis\" across integer temperatures 15 through 20 degrees Celsius. Replace the code in that chunk so that it builds a six-row tibble new_values with species = \"O. exclamationis\" and temp = 15:20 and appends the predicted chirp rate pred_rate. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it uses the parallel-slopes model to predict chirp rates for O. exclamationis at each whole temperature from 15 to 20 degrees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -377,11 +377,11 @@ new_values |>
 
 ###
 
-Even though `species` is supplied as a character string rather than a `0`/`1` dummy variable, the stored model formula automatically re-encodes new data and predicts `46.8` to `64.8` chirps per minute from `15` to `20` degrees Celsius.
+`species` was supplied as text, not as an indicator column, but the stored formula encodes new data automatically. Predictions run from 46.8 to 64.8 chirps per minute.
 
 ### Exercise 9
 
-Explore how inconsistent missing-data policies in base R can silently change prediction vector lengths. Replace the code in that chunk so that it sets the first `temp` value of `new_values` (`15` degrees Celsius) to `NA` and builds a two-row tibble comparing the default `na.pass` policy against `na.omit` by `n_input`, `n_output`, and `first_value`. Render.
+Replace the code in that chunk so that the first of the six temperatures is missing. Compare how many predictions come back when the missing row is kept and when it is dropped. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -389,7 +389,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: symbolic-formulas-and-linear-models-9
 #| echo: false
 learnr2::question(
-  "Explore how inconsistent missing-data policies in base R can silently change prediction vector lengths. Replace the code in that chunk so that it sets the first temp value of new_values (15 degrees Celsius) to NA and builds a two-row tibble comparing the default na.pass policy against na.omit by n_input, n_output, and first_value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that the first of the six temperatures is missing. Compare how many predictions come back when the missing row is kept and when it is dropped. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -422,11 +422,11 @@ tibble(
 
 ###
 
-While `na.pass` preserves row alignment (`6` inputs to `6` outputs, beginning with `NA`), `na.omit` drops the missing row (`6` inputs to `5` outputs, beginning at `50.4`), breaking workflows that bind predictions directly back onto the input data frame.
+Keeping the missing row returns 6 predictions, starting with `NA`, so they line up with the input. Dropping it returns only 5, which breaks any code that binds predictions back onto the data.
 
 ### Exercise 10
 
-Plot chirp `rate` against `temp` in `crickets` with point color, point shape, and line type mapped to `species`, adding separate ordinary least-squares regression lines per species without standard-error ribbons, matching Figure 3.1 of the chapter. Render.
+Replace the code in that chunk so that it plots `rate` against `temp`, with color, shape, and line type showing `species`, and a separate regression line for each species. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -434,7 +434,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: symbolic-formulas-and-linear-models-10
 #| echo: false
 learnr2::question(
-  "Plot chirp rate against temp in crickets with point color, point shape, and line type mapped to species, adding separate ordinary least-squares regression lines per species without standard-error ribbons, matching Figure 3.1 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots rate against temp, with color, shape, and line type showing species, and a separate regression line for each species. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -457,11 +457,11 @@ ggplot(crickets, aes(x = temp, y = rate, color = species, shape = species, linet
 
 ###
 
-Visually, the two species' fitted lines (`3.75` vs `3.52` chirps per minute per degree Celsius) are nearly parallel across the overlapping `20.8`–`28.6` degrees Celsius window, confirming why the nested interaction F-test (`p = 0.254`) found no meaningful difference in slope.
+The two lines, with slopes of 3.75 and 3.52, are nearly parallel. That is why the F-test found no real difference in slope.
 
 ### Exercise 11
 
-Polish the `crickets` plot into a publication-quality figure. Apply the `"Paired"` ColorBrewer palette, use a clean minimal theme, and add informative axis and legend labels, a title, a subtitle reporting the main-effects slope (`+3.60` chirps/min per degree C), species gap (`-10.1` chirps/min for *O. niveus*), and interaction p-value (`p = 0.254`), plus a source caption naming McDonald (2009) and `modeldata::crickets`. Render.
+Improve the plot. Use clear axis and legend labels. Add a title, a subtitle reporting the slope, the species gap, and the interaction p-value, and a caption naming McDonald (2009) as the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -469,7 +469,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: symbolic-formulas-and-linear-models-11
 #| echo: false
 learnr2::question(
-  "Polish the crickets plot into a publication-quality figure. Apply the \"Paired\" ColorBrewer palette, use a clean minimal theme, and add informative axis and legend labels, a title, a subtitle reporting the main-effects slope (+3.60 chirps/min per degree C), species gap (-10.1 chirps/min for O. niveus), and interaction p-value (p = 0.254), plus a source caption naming McDonald (2009) and modeldata::crickets. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Use clear axis and legend labels. Add a title, a subtitle reporting the slope, the species gap, and the interaction p-value, and a caption naming McDonald (2009) as the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -504,9 +504,34 @@ ggplot(crickets, aes(x = temp, y = rate, color = species, shape = species, linet
 
 ###
 
-Mapping `species` simultaneously to color, point shape, and line pattern ensures the two species remain distinguishable in grayscale print or for readers with color-vision deficiency.
+Mapping `species` to color, shape, and line type keeps the species distinguishable in grayscale print and for readers with color-vision deficiency.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: symbolic-formulas-and-linear-models-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows chirp rate rising with temperature for both cricket species, with nearly parallel lines. The subtitle reports a slope of 3.60 chirps per minute per degree, with *O. niveus* 10.1 chirps per minute below *O. exclamationis*.
+
+###
+
+The parallel-slopes model describes both species with one slope and two intercepts. The interaction model, which gave each species its own slope, did not fit meaningfully better.
+
+### Exercise 13
 
 Commit and push all of your changes to `analysis.qmd` using the commit message:
 
@@ -517,7 +542,7 @@ Complete symbolic formulas and linear models analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: symbolic-formulas-and-linear-models-12
+#| label: symbolic-formulas-and-linear-models-13
 #| echo: false
 learnr2::question(
   "Commit and push all of your changes to analysis.qmd using the commit message: Complete symbolic formulas and linear models analysis In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -535,15 +560,15 @@ a4f8c21 Complete symbolic formulas and linear models analysis
 
 ###
 
-Committing completed modeling sections preserves reproducible checkpoints before you introduce new modeling interfaces and datasets.
+A design matrix is what most R modeling functions actually see. The formula is the set of instructions for building it from the data frame.
 
 ## Tidy model outputs and list-column workflows
 
-Across R's modeling ecosystem, packages often demand different argument names (`type = "response"`, `type = "prob"`, `type = "posterior"`) and return incompatible vectors, matrices, or custom list objects. This section demonstrates how **parsnip** unifies prediction interfaces, how **broom** standardizes hypothesis-test and regression outputs for predictor screening, and how **dplyr**, **purrr**, and **tidyr** fit and compare group-specific models in list columns.
+R's modeling packages ask for different arguments and return different structures. This section shows how **parsnip** and **broom** standardize them, and how list columns hold one model per group.
 
 ### Exercise 1
 
-Illustrate how base R and contributed modeling packages require heterogeneous `type` arguments and return different structures for binary class probabilities. Add a new chunk to `analysis.qmd` that converts `am` in `mtcars` into a factor (`"auto"` for `0`, `"manual"` for `1`), fits both a binomial logistic regression and an **rpart** classification tree of `am` on `wt` and `mpg`, and returns a four-row tibble for the first four cars comparing `glm_prob_manual` (from `type = "response"`) with `rpart_prob_manual` (extracted from the `"manual"` column of `type = "prob"`). Render.
+Add a new chunk that turns `am` in `mtcars` into a factor with levels `auto` and `manual`. Fit a logistic regression and an **rpart** tree of `am` on `wt` and `mpg`, and show each model's probability of `manual` for the first four cars. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -551,7 +576,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tidy-model-outputs-and-list-column-workflows-1
 #| echo: false
 learnr2::question(
-  "Illustrate how base R and contributed modeling packages require heterogeneous type arguments and return different structures for binary class probabilities. Add a new chunk to analysis.qmd that converts am in mtcars into a factor (\"auto\" for 0, \"manual\" for 1), fits both a binomial logistic regression and an rpart classification tree of am on wt and mpg, and returns a four-row tibble for the first four cars comparing glm_prob_manual (from type = \"response\") with rpart_prob_manual (extracted from the \"manual\" column of type = \"prob\"). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that turns am in mtcars into a factor with levels auto and manual. Fit a logistic regression and an rpart tree of am on wt and mpg, and show each model's probability of manual for the first four cars. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -580,11 +605,11 @@ mtcars_bin |>
 
 ###
 
-Even on the exact same formula `am ~ wt + mpg`, base logistic regression needs `type = "response"` and returns a named numeric vector (`0.906` for `Mazda RX4`, `0.157` for `Hornet 4 Drive`), whereas **rpart** needs `type = "prob"` and returns a two-column matrix (`0.857` and `0.0556`).
+The two models need different arguments to give probabilities. Logistic regression returns a named vector, 0.906 for the `Mazda RX4`, while **rpart** returns a two-column matrix, 0.857 for the same car.
 
 ### Exercise 2
 
-Refit those same two models using **parsnip**'s unified classification interface so that both models accept `type = "prob"` and return identically structured tibbles. Replace the code in that chunk so that it fits a logistic regression and a classification decision tree on `mtcars_bin` via **parsnip**, predicts class probabilities on the first four cars with `type = "prob"`, and binds `car`, `glm_manual`, and `tree_manual` side by side. Render.
+Replace the code in that chunk so that it fits the same two models through **parsnip**, and shows both models' probabilities of `manual` for the first four cars side by side. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -592,7 +617,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tidy-model-outputs-and-list-column-workflows-2
 #| echo: false
 learnr2::question(
-  "Refit those same two models using parsnip's unified classification interface so that both models accept type = \"prob\" and return identically structured tibbles. Replace the code in that chunk so that it fits a logistic regression and a classification decision tree on mtcars_bin via parsnip, predicts class probabilities on the first four cars with type = \"prob\", and binds car, glm_manual, and tree_manual side by side. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits the same two models through parsnip, and shows both models' probabilities of manual for the first four cars side by side. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -621,41 +646,36 @@ bind_cols(
 
 ###
 
-Under **parsnip**, both engines accept the identical `type = "prob"` call and return tibbles with `.pred_auto` and `.pred_manual` columns containing the exact same underlying probabilities (`0.906` and `0.857` for `Mazda RX4`, `0.157` and `0.0556` for `Hornet 4 Drive`) without manual matrix indexing.
+Under **parsnip**, both models take the same request for probabilities and return tibbles with the same columns, `.pred_auto` and `.pred_manual`. The probabilities themselves do not change.
 
 ### Exercise 3
 
-Turn to Chapter 3's predictor-screening example on `mtcars`, where each of the `10` non-`mpg` columns is tested for Pearson correlation with fuel economy `mpg`. Replace the code in that chunk so that it maps a Pearson correlation test against `mtcars$mpg` across every predictor in `mtcars` except `mpg` and tidies the first result (`wt` or index `1`) into a standardized one-row tibble. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what does **parsnip** change about predicting class probabilities?
 
 ```{r}
 #| label: tidy-model-outputs-and-list-column-workflows-3
 #| echo: false
 learnr2::question(
-  "Turn to Chapter 3's predictor-screening example on mtcars, where each of the 10 non-mpg columns is tested for Pearson correlation with fuel economy mpg. Replace the code in that chunk so that it maps a Pearson correlation test against mtcars$mpg across every predictor in mtcars except mpg and tidies the first result (wt or index 1) into a standardized one-row tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what does parsnip change about predicting class probabilities?",
   type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
   show_text = FALSE
 )
 ```
 
 ###
 
-```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-3-answer
-#| echo: true
-corr_res <- map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg)
-
-tidy(corr_res[[1]])
-```
+Without **parsnip**, each package needs its own argument and returns its own structure, a vector for logistic regression and a matrix for **rpart**. With **parsnip**, both models take the same request and return tibbles with the same columns.
 
 ###
 
-Instead of a prose-formatted `htest` printout, **broom**'s tidying method extracts `cyl`'s correlation with `mpg` into standardized numeric columns (`estimate = -0.852`, `statistic = -8.92`, `p.value = 6.11e-10`, `conf.low = -0.926`, `conf.high = -0.716`).
+A consistent interface matters most when many models are compared at once. Code written for one model then works for all of them.
 
 ### Exercise 4
 
-Stack the tidied correlation results across all `10` `mtcars` predictors into a single tibble sorted from strongest negative correlation to strongest positive correlation. Replace the code in that chunk so that it tidies every element of `corr_res`, binds the rows with predictor names in `predictor`, orders by `estimate`, and displays `predictor`, `estimate`, `conf.low`, `conf.high`, and `p.value`. Render.
+Replace the code in that chunk so that it tests the correlation of `mpg` with each of the other 10 columns of `mtcars`, and shows the first result as a tidy one-row tibble. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -663,7 +683,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tidy-model-outputs-and-list-column-workflows-4
 #| echo: false
 learnr2::question(
-  "Stack the tidied correlation results across all 10 mtcars predictors into a single tibble sorted from strongest negative correlation to strongest positive correlation. Replace the code in that chunk so that it tidies every element of corr_res, binds the rows with predictor names in predictor, orders by estimate, and displays predictor, estimate, conf.low, conf.high, and p.value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it tests the correlation of mpg with each of the other 10 columns of mtcars, and shows the first result as a tidy one-row tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -676,20 +696,16 @@ learnr2::question(
 #| echo: true
 corr_res <- map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg)
 
-corr_res |>
-  map(tidy) |>
-  list_rbind(names_to = "predictor") |>
-  select(predictor, estimate, conf.low, conf.high, p.value) |>
-  arrange(estimate)
+tidy(corr_res[[1]])
 ```
 
 ###
 
-Vehicle weight `wt` shows the strongest negative correlation with `mpg` ($r = -0.868$, `95% CI: -0.934 to -0.744`), rear-axle ratio `drat` shows the strongest positive correlation ($r = 0.681$, `95% CI: 0.436 to 0.832`), and even the weakest predictor `qsec` ($r = 0.419$, `p = 0.0171`) has a 95% interval (`0.0820` to `0.670`) excluding zero.
+**broom** turns the printed test into a row of numbers. The first column, `cyl`, has a correlation of -0.852 with `mpg`.
 
 ### Exercise 5
 
-Summarize the `10` screened `mtcars` predictors by correlation sign (`"negative"` vs `"positive"`). Replace the code in that chunk so that it groups the stacked correlation table by direction and computes the predictor count `n_predictors`, mean absolute correlation `mean_abs_r`, maximum absolute correlation `max_abs_r`, and whether every predictor has `p.value < 0.05` (`all_sig_05`). Render.
+Replace the code in that chunk so that it stacks all 10 tidy results into one tibble, named by predictor and sorted by the correlation estimate, with its 95% interval and p-value. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -697,7 +713,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tidy-model-outputs-and-list-column-workflows-5
 #| echo: false
 learnr2::question(
-  "Summarize the 10 screened mtcars predictors by correlation sign (\"negative\" vs \"positive\"). Replace the code in that chunk so that it groups the stacked correlation table by direction and computes the predictor count n_predictors, mean absolute correlation mean_abs_r, maximum absolute correlation max_abs_r, and whether every predictor has p.value < 0.05 (all_sig_05). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it stacks all 10 tidy results into one tibble, named by predictor and sorted by the correlation estimate, with its 95% interval and p-value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -707,6 +723,40 @@ learnr2::question(
 
 ```{r}
 #| label: tidy-model-outputs-and-list-column-workflows-5-answer
+#| echo: true
+corr_res <- map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg)
+
+corr_res |>
+  map(tidy) |>
+  list_rbind(names_to = "predictor") |>
+  select(predictor, estimate, conf.low, conf.high, p.value) |>
+  arrange(estimate)
+```
+
+###
+
+Weight, `wt`, has the strongest negative correlation with `mpg`, -0.868, and rear-axle ratio, `drat`, the strongest positive one, 0.681. Even the weakest, `qsec`, has an interval that excludes zero.
+
+### Exercise 6
+
+Replace the code in that chunk so that it summarizes the 10 correlations by sign: the number of predictors, the mean and largest absolute correlation, and whether all are significant at 0.05. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidy-model-outputs-and-list-column-workflows-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it summarizes the 10 correlations by sign: the number of predictors, the mean and largest absolute correlation, and whether all are significant at 0.05. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidy-model-outputs-and-list-column-workflows-6-answer
 #| echo: true
 corr_res <- map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg)
 
@@ -725,19 +775,19 @@ corr_res |>
 
 ###
 
-The `10` candidate predictors split evenly into `5` negatively correlated size/power variables (`wt`, `cyl`, `disp`, `hp`, `carb`, averaging `|r| = 0.779`) and `5` positively correlated drivetrain/timing variables (`drat`, `vs`, `am`, `gear`, `qsec`, averaging `|r| = 0.569`), with `all_sig_05 = TRUE` in both groups.
+Size and power variables such as `wt` correlate negatively with `mpg`, with a mean absolute correlation of 0.779. Drivetrain and timing variables such as `drat` correlate positively, averaging 0.569.
 
-### Exercise 6
+### Exercise 7
 
-Now combine base R linear models with list columns on `crickets` as in Section 3.4. Replace the code in that chunk so that it nests `crickets` by `species`, adds an integer column `n_rows` counting rows in each nested `data` tibble, and maps a separate linear regression of `rate ~ temp` onto each species' tibble in a list column `model`. Render.
+Replace the code in that chunk so that it nests `crickets` by `species`, counts the rows in each group, and fits a separate regression of `rate` on `temp` for each species in a list column. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-6
+#| label: tidy-model-outputs-and-list-column-workflows-7
 #| echo: false
 learnr2::question(
-  "Now combine base R linear models with list columns on crickets as in Section 3.4. Replace the code in that chunk so that it nests crickets by species, adds an integer column n_rows counting rows in each nested data tibble, and maps a separate linear regression of rate ~ temp onto each species' tibble in a list column model. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it nests crickets by species, counts the rows in each group, and fits a separate regression of rate on temp for each species in a list column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -746,7 +796,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-6-answer
+#| label: tidy-model-outputs-and-list-column-workflows-7-answer
 #| echo: true
 data(crickets, package = "modeldata")
 
@@ -762,48 +812,11 @@ model_by_species
 
 ###
 
-List columns keep each species' `data` (`14 x 2` for *O. exclamationis* and `17 x 2` for *O. niveus*) paired right beside its fitted `<lm>` object inside a two-row tibble, eliminating manual indexing errors across split objects.
-
-### Exercise 7
-
-Extract and unnest the tidied regression coefficients and 95% confidence intervals for each species' separate linear model in `model_by_species`. Replace the code in that chunk so that it maps tidying with `conf.int = TRUE` over `model`, selects `species` and `coef`, and unnests `coef`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-7
-#| echo: false
-learnr2::question(
-  "Extract and unnest the tidied regression coefficients and 95% confidence intervals for each species' separate linear model in model_by_species. Replace the code in that chunk so that it maps tidying with conf.int = TRUE over model, selects species and coef, and unnests coef. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-7-answer
-#| echo: true
-data(crickets, package = "modeldata")
-
-crickets |>
-  group_nest(species) |>
-  mutate(
-    model = map(data, \(df) lm(rate ~ temp, data = df)),
-    coef = map(model, \(m) tidy(m, conf.int = TRUE))
-  ) |>
-  select(species, coef) |>
-  unnest(cols = c(coef))
-```
-
-###
-
-Notice that the separate species slopes (`3.75` for *O. exclamationis* and `3.52` for *O. niveus*) and intercepts (`-11.0` and `-15.4`) match `interaction_fit` (`3.75` and `3.75 - 0.234 = 3.52`), while their standard errors (`0.184` and `0.105`) differ slightly because each fit estimates its own residual variance instead of pooling `27` degrees of freedom.
+A list column keeps each species' data next to its fitted model in one two-row tibble. There are no separate objects to keep in step by hand.
 
 ### Exercise 8
 
-Compare the model-level goodness-of-fit statistics across the two species' separate regressions. Replace the code in that chunk so that it maps model-level summary extraction (`glance`) over `model`, unnests the results, and displays `species`, `r.squared`, `adj.r.squared`, `sigma`, `statistic`, and `p.value`. Render.
+Replace the code in that chunk so that it extracts each species' coefficients with 95% confidence intervals and unnests them into one table. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -811,7 +824,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tidy-model-outputs-and-list-column-workflows-8
 #| echo: false
 learnr2::question(
-  "Compare the model-level goodness-of-fit statistics across the two species' separate regressions. Replace the code in that chunk so that it maps model-level summary extraction (glance) over model, unnests the results, and displays species, r.squared, adj.r.squared, sigma, statistic, and p.value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it extracts each species' coefficients with 95% confidence intervals and unnests them into one table. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -828,20 +841,19 @@ crickets |>
   group_nest(species) |>
   mutate(
     model = map(data, \(df) lm(rate ~ temp, data = df)),
-    fit_stats = map(model, glance)
+    coef = map(model, \(m) tidy(m, conf.int = TRUE))
   ) |>
-  select(species, fit_stats) |>
-  unnest(cols = c(fit_stats)) |>
-  select(species, r.squared, adj.r.squared, sigma, statistic, p.value)
+  select(species, coef) |>
+  unnest(cols = c(coef))
 ```
 
 ###
 
-Temperature alone accounts for over `97%` of within-species chirp-rate variance in both fits ($R^2 = 0.972$ for *O. exclamationis* and $R^2 = 0.987$ for *O. niveus*), with *O. exclamationis* exhibiting slightly larger residual scatter (`sigma = 2.05` vs `1.52` chirps per minute).
+The separate slopes, 3.75 and 3.52, match those of the interaction model from the first section. Their standard errors differ, because each fit estimates its own residual variance.
 
 ### Exercise 9
 
-Inspect the modular architecture of the **tidymodels** metapackage and how it resolves function-name conflicts such as `filter` between **dplyr** and **stats**. Replace the code in that chunk so that it summarizes the total number of packages listed by **tidymodels**, the count and sorted comma-separated names of packages shared with **tidyverse**, and the namespace that currently owns `filter`. Render.
+Replace the code in that chunk so that it compares the fit statistics of the two species' regressions, such as R-squared and the residual standard deviation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -849,7 +861,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tidy-model-outputs-and-list-column-workflows-9
 #| echo: false
 learnr2::question(
-  "Inspect the modular architecture of the tidymodels metapackage and how it resolves function-name conflicts such as filter between dplyr and stats. Replace the code in that chunk so that it summarizes the total number of packages listed by tidymodels, the count and sorted comma-separated names of packages shared with tidyverse, and the namespace that currently owns filter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it compares the fit statistics of the two species' regressions, such as R-squared and the residual standard deviation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -859,6 +871,44 @@ learnr2::question(
 
 ```{r}
 #| label: tidy-model-outputs-and-list-column-workflows-9-answer
+#| echo: true
+data(crickets, package = "modeldata")
+
+crickets |>
+  group_nest(species) |>
+  mutate(
+    model = map(data, \(df) lm(rate ~ temp, data = df)),
+    fit_stats = map(model, glance)
+  ) |>
+  select(species, fit_stats) |>
+  unnest(cols = c(fit_stats)) |>
+  select(species, r.squared, adj.r.squared, sigma, statistic, p.value)
+```
+
+###
+
+Temperature alone explains over 97% of the variance in chirp rate within each species. *O. exclamationis* has slightly more scatter, a residual standard deviation of 2.05 against 1.52.
+
+### Exercise 10
+
+Replace the code in that chunk so that it counts the packages in **tidymodels**, lists those it shares with the **tidyverse**, and shows which package owns `filter()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tidy-model-outputs-and-list-column-workflows-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the packages in tidymodels, lists those it shares with the tidyverse, and shows which package owns filter(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tidy-model-outputs-and-list-column-workflows-10-answer
 #| echo: true
 tm_pkgs <- tidymodels_packages()
 tv_pkgs <- tidyverse_packages()
@@ -873,19 +923,19 @@ tibble(
 
 ###
 
-**tidymodels** coordinates `22` packages—sharing core tidyverse tools such as `dplyr`, `ggplot2`, `purrr`, and `tidyr` while masking `stats::filter` with `dplyr` (`filter_namespace = "dplyr"`), which you can lock in explicitly across a session using **conflicted** rules via `tidymodels_prefer()`.
+**tidymodels** lists 22 packages, several of them shared with the **tidyverse**. Its `filter()` comes from **dplyr**, masking the one in **stats**, and **[conflicted](https://conflicted.r-lib.org/)** can make such choices explicit.
 
-### Exercise 10
+### Exercise 11
 
-Reproduce Figure 3.3 of Chapter 3 by plotting the Pearson correlation estimates (`estimate`) and 95% confidence error bars (`conf.low` to `conf.high`) for all `10` `mtcars` predictors against `mpg`, ordering `predictor` along the x-axis by `estimate`. Render.
+Replace the code in that chunk so that it plots each predictor's correlation with `mpg` and its 95% interval, with predictors ordered by the estimate. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-10
+#| label: tidy-model-outputs-and-list-column-workflows-11
 #| echo: false
 learnr2::question(
-  "Reproduce Figure 3.3 of Chapter 3 by plotting the Pearson correlation estimates (estimate) and 95% confidence error bars (conf.low to conf.high) for all 10 mtcars predictors against mpg, ordering predictor along the x-axis by estimate. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots each predictor's correlation with mpg and its 95% interval, with predictors ordered by the estimate. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -896,7 +946,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-10-answer
+#| label: tidy-model-outputs-and-list-column-workflows-11-answer
 #| echo: true
 #| fig-alt: "Point-and-errorbar chart of Pearson correlation estimates and 95% confidence intervals between 10 predictors and mpg in mtcars, ordered from wt (-0.87) on the left to drat (+0.68) on the right. Five predictors (wt, cyl, disp, hp, carb) lie well below zero and five (qsec, gear, am, vs, drat) lie entirely above zero, with no confidence interval crossing zero."
 map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg) |>
@@ -910,19 +960,19 @@ map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg) |>
 
 ###
 
-Tidying `10` separate `cor.test` objects into a `10`-row data frame turns an awkward list of printouts into a six-line plot where uncertainty widths—narrowest at `wt` (`-0.934` to `-0.744`) and widest at `qsec` (`0.082` to `0.670`)—are immediately comparable.
+Tidy results make the intervals easy to compare. The interval for `wt` is the narrowest and the one for `qsec` the widest.
 
-### Exercise 11
+### Exercise 12
 
-Refine the `mtcars` correlation-screening plot into a publication-quality forest plot. Place ordered predictors on the y-axis and correlation on the x-axis from `-1` to `1`, add a dashed vertical zero reference line, color points and 95% confidence intervals by correlation sign (`"Negative"` vs `"Positive"`), and add clear labels, a title, a subtitle citing `wt` ($r = -0.87$) and `drat` ($r = +0.68$), a source caption (`datasets::mtcars`, `n = 32`), and a minimal theme. Render.
+Improve the plot. Put the predictors on the y-axis, run the correlation from -1 to 1, add a dashed line at zero, and color by sign. Add a title, a subtitle naming the strongest predictors, axis labels, and a source caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-11
+#| label: tidy-model-outputs-and-list-column-workflows-12
 #| echo: false
 learnr2::question(
-  "Refine the mtcars correlation-screening plot into a publication-quality forest plot. Place ordered predictors on the y-axis and correlation on the x-axis from -1 to 1, add a dashed vertical zero reference line, color points and 95% confidence intervals by correlation sign (\"Negative\" vs \"Positive\"), and add clear labels, a title, a subtitle citing wt (r = -0.87) and drat (r = +0.68), a source caption (datasets::mtcars, n = 32), and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Put the predictors on the y-axis, run the correlation from -1 to 1, add a dashed line at zero, and color by sign. Add a title, a subtitle naming the strongest predictors, axis labels, and a source caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -933,7 +983,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-11-answer
+#| label: tidy-model-outputs-and-list-column-workflows-12-answer
 #| echo: true
 #| fig-alt: "Horizontal forest plot of Pearson correlations and 95% confidence intervals with fuel economy (mpg) across all 10 mtcars predictors, colored by negative versus positive sign with a dashed line at zero. Weight (wt, r = -0.87), cylinders (cyl, r = -0.85), and displacement (disp, r = -0.85) show the tightest negative associations, while rear-axle ratio (drat, r = +0.68) and engine configuration (vs, r = +0.66) lead positive associations, with all 10 intervals excluding zero."
 map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg) |>
@@ -959,9 +1009,34 @@ map(mtcars |> select(-mpg), cor.test, y = mtcars$mpg) |>
 
 ###
 
-Adding an explicit zero line and symmetric `[-1, 1]` scale anchors effect-size magnitude and statistical significance simultaneously, showing at a glance that mass and engine size penalize fuel economy even more strongly than gearing improves it.
+The zero line and the full -1 to 1 scale show size and significance at once. Weight and engine size hurt fuel economy more strongly than gearing helps it.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: tidy-model-outputs-and-list-column-workflows-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the correlation of each of the 10 `mtcars` predictors with `mpg`, with 95% intervals. Five, led by weight at -0.87, correlate negatively, and five, led by rear-axle ratio at 0.68, correlate positively. No interval crosses zero.
+
+###
+
+Correlations screen one predictor at a time. They say nothing about how the predictors work together in a model.
+
+### Exercise 14
 
 Commit and push all of your changes to `analysis.qmd` using the commit message:
 
@@ -972,7 +1047,7 @@ Complete tidy model outputs and list-column workflows
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: tidy-model-outputs-and-list-column-workflows-12
+#| label: tidy-model-outputs-and-list-column-workflows-14
 #| echo: false
 learnr2::question(
   "Commit and push all of your changes to analysis.qmd using the commit message: Complete tidy model outputs and list-column workflows In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -991,13 +1066,13 @@ a4f8c21 Complete symbolic formulas and linear models analysis
 
 ###
 
-With both sections committed, your repository captures a complete bridge from base R's formula and diagnostic conventions to tidy model summaries and list-column workflows.
+**broom** gives every model the same three summaries: its coefficients, its model statistics, and its observation-level values.
 
 ## Summary
 
-This tutorial covered [Chapter 3: A Review of R Modeling Fundamentals](https://www.tmwr.org/base-r.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how R's symbolic formulas specify variable roles, indicator encodings, inline arithmetic, and interactions, how to evaluate and compare base R linear models with residual diagnostics, nested F-tests, and missing-data prediction policies, and how **parsnip**, **broom**, list columns, and the **tidymodels** metapackage unify heterogeneous modeling interfaces.
+This tutorial covered [Chapter 3: A Review of R Modeling Fundamentals](https://www.tmwr.org/base-r.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You saw how R's formulas encode factors, interactions, and arithmetic, how to compare and predict from linear models, and how **parsnip**, **broom**, and list columns make different models work alike.
 
-To explore the design rules that guide consistent R modeling interfaces, read the tidymodels team's [Conventions for R Modeling Packages](https://tidymodels.github.io/model-implementation-principles/). For a comprehensive catalog of statistical objects with standardized `tidy()`, `glance()`, and `augment()` methods, consult the [broom package documentation](https://broom.tidymodels.org/).
+For the design rules behind consistent modeling interfaces, read the tidymodels team's [Conventions for R Modeling Packages](https://tidymodels.github.io/model-implementation-principles/). For the models that **broom** can tidy, see the [broom package documentation](https://broom.tidymodels.org/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1023,7 +1098,7 @@ Your answer should look like `https://github.com/your-github-username/r-modeling
 
 ###
 
-Even when you build every model through **tidymodels** in later chapters, understanding how base R formulas encode factors and interactions helps you choose between formula interfaces and explicit **recipes** feature engineering.
+A formula does three jobs at once. It picks the columns, gives them roles, and encodes factors as indicator columns.
 
 ### Exercise 2
 
@@ -1051,7 +1126,7 @@ Your answer should look like `https://your-github-username.github.io/r-modeling-
 
 ###
 
-Standardized return types—tibbles of coefficients from **broom** and tibbles of aligned predictions from **parsnip**—are what allow resampling, tuning, and model stacking to compose cleanly across dozens of modeling engines.
+Standard return types, tibbles of coefficients from **broom** and tibbles of predictions from **parsnip**, let resampling and tuning work the same way across many engines.
 
 ## Your Answers
 

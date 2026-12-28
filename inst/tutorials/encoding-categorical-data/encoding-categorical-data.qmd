@@ -31,7 +31,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 17: Encoding Categorical Data](https://www.tmwr.org/categorical.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn when categorical predictors can remain untransformed, how to estimate supervised effect encodings with and without partial pooling, and how to compress high-cardinality categories with feature hashing and weight-of-evidence transformations.
+This tutorial covers [Chapter 17: Encoding Categorical Data](https://www.tmwr.org/categorical.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn when categorical predictors can stay as they are, how to replace them with effect encodings, with and without partial pooling, and how to compress them with feature hashing. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -69,11 +69,11 @@ analysis_files
 
 ###
 
-In R, categorical predictors are stored as *factors*—integer indices paired with character labels—which most regression and distance-based algorithms must convert into numeric columns before fitting.
+In R, categorical predictors are stored as *factors*: integer codes paired with character labels. Most models must convert factors into numeric columns before fitting.
 
 ### Exercise 2
 
-Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[embed](https://embed.tidymodels.org/)**, and **[textrecipes](https://textrecipes.tidymodels.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[embed](https://embed.tidymodels.org/)**, and **[textrecipes](https://textrecipes.tidymodels.org/)**, with `#| message: false`. Add `execute: echo: false` to the YAML header. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -81,7 +81,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: introduction-2
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, embed, and textrecipes, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, embed, and textrecipes, with #| message: false. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -99,15 +99,15 @@ library(textrecipes)
 
 ###
 
-Standard dummy variables work cleanly for low-cardinality predictors, whereas **embed** and **textrecipes** supply supervised effect encodings and feature hashing when a predictor has dozens of levels or unseen categories at prediction time.
+Dummy variables work well for predictors with few levels. **embed** and **textrecipes** add encodings for predictors with dozens of levels, or with new levels at prediction time.
 
 ## Ordinal and effect encodings
 
-Dummy variables expand a $C$-level nominal factor into $C - 1$ binary columns, which becomes unwieldy when $C$ is large or when rare levels have only one or two training observations. Supervised *effect* (or *likelihood*) encodings replace a high-cardinality categorical predictor with a single numeric column estimating each level's association with the outcome, optionally shrinking noisy small-sample levels toward the overall mean via partial pooling.
+Dummy variables turn a factor with $C$ levels into $C - 1$ binary columns, which becomes unwieldy when $C$ is large. An *effect encoding* replaces the factor with a single numeric column that estimates each level's effect on the outcome.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that loads `ames` from **[modeldata](https://modeldata.tidymodels.org/)**, replaces `Sale_Price` with its base-10 logarithm, splits `ames` with random seed `502` into an 80% training set `ames_train` and 20% test set `ames_test` stratified on `Sale_Price`, and displays the distinct 5-row dummy-variable mapping for `Bldg_Type` (`Raw_Data` alongside `TwoFmCon`, `Duplex`, `Twnhs`, and `TwnhsE`), matching Table 17.1 of the chapter. Render.
+Add a chunk that loads `ames`, logs `Sale_Price`, and splits the data 80/20 with seed 502, stratified on `Sale_Price`, into `ames_train` and `ames_test`. Then show the dummy variables for each `Bldg_Type`, as in Table 17.1 of the chapter. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -115,7 +115,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads ames from modeldata, replaces Sale_Price with its base-10 logarithm, splits ames with random seed 502 into an 80% training set ames_train and 20% test set ames_test stratified on Sale_Price, and displays the distinct 5-row dummy-variable mapping for Bldg_Type (Raw_Data alongside TwoFmCon, Duplex, Twnhs, and TwnhsE), matching Table 17.1 of the chapter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that loads ames, logs Sale_Price, and splits the data 80/20 with seed 502, stratified on Sale_Price, into ames_train and ames_test. Then show the dummy variables for each Bldg_Type, as in Table 17.1 of the chapter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -143,13 +143,15 @@ recipe(~ Bldg_Type, data = ames_train) |>
   arrange(Raw_Data)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Splitting `2,930` Ames homes yields `2,342` training rows and `588` test rows, where **[recipes](https://recipes.tidymodels.org/)** `step_dummy()` leaves the reference level `OneFam` at all zeros (`0, 0, 0, 0`) and represents the remaining four building types with binary `0`/`1` indicators.
+The reference level, `OneFam`, is all zeros, and each of the other four building types gets its own 0/1 column. Five levels need only four columns.
 
 ### Exercise 2
 
-Keep the `ames_train` and `ames_test` split, and update that chunk to count every factor level of `Neighborhood` (preserving zero-count levels) in both `ames_train` (`train_n`) and `ames_test` (`test_n`), sorted from smallest to largest `train_n`. Render.
+Keep the split, and replace the rest of the code so that it counts the homes in every `Neighborhood` level, including empty ones, in both `ames_train` and `ames_test`, from fewest to most. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -157,7 +159,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-2
 #| echo: false
 learnr2::question(
-  "Keep the ames_train and ames_test split, and update that chunk to count every factor level of Neighborhood (preserving zero-count levels) in both ames_train (train_n) and ames_test (test_n), sorted from smallest to largest train_n. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep the split, and replace the rest of the code so that it counts the homes in every Neighborhood level, including empty ones, in both ames_train and ames_test, from fewest to most. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -179,11 +181,11 @@ ames_train |>
 
 ###
 
-Across `29` `Neighborhood` factor levels, `Hayden_Lake` has `0` homes in both splits, `Landmark` has just `1` training home (`0` in test), `Green_Hills` has `2` training homes, and `5` levels have fewer than `10` training observations—in stark contrast to `North_Ames` with `354` training homes and `89` test homes.
+`Hayden_Lake` has no homes at all and `Landmark` has a single training home, while `North_Ames` has 354. A level with one or two homes gives a dummy variable almost nothing to learn from.
 
 ### Exercise 3
 
-Ordered factors behave differently in base R than nominal factors. Replace the code below the split in that chunk so that it constructs a 5-level ordered factor `Raw_Data` (`"none"`, `"a little"`, `"some"`, `"a bunch"`, `"copious amounts"`) and binds base R's four orthogonal polynomial contrast columns (`Linear`, `Quadratic`, `Cubic`, `Quartic`, rounded to 3 decimal places) beside a single integer column `Ordinal_Score` (`1` through `5`) produced by **recipes**, matching Table 17.2 of the chapter. Render.
+Keep the split, and replace the rest so that it shows an ordered factor with levels "none", "a little", "some", "a bunch", and "copious amounts", its polynomial contrast columns, and a single ordinal score, as in Table 17.2 of the chapter. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -191,7 +193,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-3
 #| echo: false
 learnr2::question(
-  "Ordered factors behave differently in base R than nominal factors. Replace the code below the split in that chunk so that it constructs a 5-level ordered factor Raw_Data (\"none\", \"a little\", \"some\", \"a bunch\", \"copious amounts\") and binds base R's four orthogonal polynomial contrast columns (Linear, Quadratic, Cubic, Quartic, rounded to 3 decimal places) beside a single integer column Ordinal_Score (1 through 5) produced by recipes, matching Table 17.2 of the chapter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep the split, and replace the rest so that it shows an ordered factor with levels \"none\", \"a little\", \"some\", \"a bunch\", and \"copious amounts\", its polynomial contrast columns, and a single ordinal score, as in Table 17.2 of the chapter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -221,11 +223,11 @@ bind_cols(ord_data, ord_poly, ord_score)
 
 ###
 
-Base R expands a 5-level ordered factor into four orthogonal polynomial columns (`Linear` spanning `-0.632` to `0.632` and `Quadratic` dipping to `-0.535` at `"some"`), which becomes awkward for 12-month or 10-grade scales where `step_ordinalscore()` (`1` to `5`) or `step_unorder()` is much cleaner.
+R turns an ordered factor with 5 levels into four polynomial columns: linear, quadratic, cubic, and quartic. For a scale with 12 months or 10 grades that gets awkward, and a single score is simpler.
 
 ### Exercise 4
 
-Return to `ames_train` and replace the code below the split in that chunk so that it groups by `Neighborhood`, computes `n`, `mean` of log-10 `Sale_Price`, and `std_err` ($\text{SD} / \sqrt{n}$), sorts from highest to lowest `mean`, and prints the 5 highest-priced and 5 lowest-priced neighborhoods. Render.
+Keep the split, and replace the rest so that it shows, for each `Neighborhood` in `ames_train`, the number of homes and the mean and standard error of `Sale_Price`. Show the 5 highest-priced and 5 lowest-priced neighborhoods. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -233,7 +235,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-4
 #| echo: false
 learnr2::question(
-  "Return to ames_train and replace the code below the split in that chunk so that it groups by Neighborhood, computes n, mean of log-10 Sale_Price, and std_err (standard deviation divided by the square root of n), sorts from highest to lowest mean, and prints the 5 highest-priced and 5 lowest-priced neighborhoods. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep the split, and replace the rest so that it shows, for each Neighborhood in ames_train, the number of homes and the mean and standard error of Sale_Price. Show the 5 highest-priced and 5 lowest-priced neighborhoods. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -258,11 +260,11 @@ bind_rows(slice_head(nb_stats, n = 5), slice_tail(nb_stats, n = 5))
 
 ###
 
-Mean log-10 sale prices span more than half an order of magnitude from `Northridge` (`5.51`, or about \$324,000, `n = 55`) and `Stone_Brook` (`5.49`, `n = 37`) down to `Meadow_Village` (`4.99`, `n = 29`) and `Iowa_DOT_and_Rail_Road` (`4.98`, or about \$95,500, `n = 74`), while 2-home `Green_Hills` (`5.44`) has a `0.0784` standard error—seven times wider than `Northridge_Heights` (`0.0111`, `n = 131`).
+Mean log prices run from 5.51 in `Northridge` to 4.98 in `Iowa_DOT_and_Rail_Road`. `Green_Hills`, with only 2 homes, has a standard error seven times that of `Northridge_Heights`.
 
 ### Exercise 5
 
-Replace the summary output in that chunk so that it plots `Neighborhood` ordered by `mean` log-10 `Sale_Price` on the y-axis against `mean` on the x-axis, with points and horizontal 90% confidence bars ($\text{mean} \pm 1.64 \times \text{SE}$, replacing missing `std_err` with `0` for single-home `Landmark`), matching Figure 17.1 of the chapter. Render.
+Replace the table with a plot of every neighborhood's mean price and its 90% confidence interval, ordered by the mean, as in Figure 17.1 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -270,7 +272,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: ordinal-and-effect-encodings-5
 #| echo: false
 learnr2::question(
-  "Replace the summary output in that chunk so that it plots Neighborhood ordered by mean log-10 Sale_Price on the y-axis against mean on the x-axis, with points and horizontal 90% confidence bars (mean plus or minus 1.64 times std_err, replacing missing std_err with 0 for single-home Landmark), matching Figure 17.1 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a plot of every neighborhood's mean price and its 90% confidence interval, ordered by the mean, as in Figure 17.1 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -294,11 +296,11 @@ nb_stats |>
 
 ###
 
-Substituting each neighborhood's training-set mean price (`4.98` to `5.51`) directly for the factor label turns `29` categories into one informative numeric feature, though small-sample intervals like `Green_Hills` (`5.31` to `5.57`) warn that raw sample means can be noisy.
+Replacing each neighborhood label with its mean price turns 29 categories into one numeric feature. But small neighborhoods, like `Green_Hills` with its wide interval, have noisy means.
 
 ### Exercise 6
 
-Replace the plot in that chunk so that it defines `ames_glm`—a recipe on `ames_train` predicting `Sale_Price` from `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, `Latitude`, and `Longitude` that takes the base-10 log of `Gr_Liv_Area`, applies an unpooled generalized linear model effect encoding to `Neighborhood`, creates dummy variables for remaining nominal predictors, interacts `Gr_Liv_Area` with the `Bldg_Type` dummy columns, and adds 20-degree-of-freedom natural splines on `Latitude` and `Longitude`—then prepares `ames_glm`, tidies step `2` into `glm_estimates`, and prints its first 6 rows. Render.
+Define a recipe, `ames_glm`, on `ames_train` that predicts `Sale_Price` from `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, `Latitude`, and `Longitude`, with an unpooled effect encoding for `Neighborhood`. Save the encoding's estimates as `glm_estimates` and show the first 6 rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -306,7 +308,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-6
 #| echo: false
 learnr2::question(
-  "Replace the plot in that chunk so that it defines ames_glm—a recipe on ames_train predicting Sale_Price from Neighborhood, Gr_Liv_Area, Year_Built, Bldg_Type, Latitude, and Longitude that takes the base-10 log of Gr_Liv_Area, applies an unpooled generalized linear model effect encoding to Neighborhood, creates dummy variables for remaining nominal predictors, interacts Gr_Liv_Area with the Bldg_Type dummy columns, and adds 20-degree-of-freedom natural splines on Latitude and Longitude—then prepares ames_glm, tidies step 2 into glm_estimates, and prints its first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Define a recipe, ames_glm, on ames_train that predicts Sale_Price from Neighborhood, Gr_Liv_Area, Year_Built, Bldg_Type, Latitude, and Longitude, with an unpooled effect encoding for Neighborhood. Save the encoding's estimates as glm_estimates and show the first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -333,13 +335,15 @@ glm_estimates <- prep(ames_glm) |>
 slice_head(glm_estimates, n = 6)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-In **embed**, `step_lencode_glm()` fits a mini generalized linear model of `Sale_Price` on `Neighborhood` inside the recipe, mapping `"North_Ames"` to `5.15`, `"College_Creek"` to `5.29`, `"Old_Town"` to `5.07`, and `"Northridge_Heights"` to `5.49` before `step_dummy()` touches the remaining nominal predictor `Bldg_Type`.
+The effect encoding fits a small model of `Sale_Price` on `Neighborhood` inside the recipe. `North_Ames` becomes 5.15 and `Northridge_Heights` 5.49, each neighborhood's estimated effect on log price.
 
 ### Exercise 7
 
-Update the end of that chunk to filter `glm_estimates` for `"North_Ames"`, `"Green_Hills"`, `"Landmark"`, and `"Hayden_Lake"` alongside the novel-level entry `"..new"`. Render.
+Show the rows of `glm_estimates` for `North_Ames`, `Green_Hills`, `Landmark`, `Hayden_Lake`, and the new-level entry `..new`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -347,7 +351,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-7
 #| echo: false
 learnr2::question(
-  "Update the end of that chunk to filter glm_estimates for \"North_Ames\", \"Green_Hills\", \"Landmark\", and \"Hayden_Lake\" alongside the novel-level entry \"..new\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show the rows of glm_estimates for North_Ames, Green_Hills, Landmark, Hayden_Lake, and the new-level entry ..new. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -364,11 +368,11 @@ glm_estimates |>
 
 ###
 
-Any novel neighborhood encountered at prediction time—as well as zero-home `Hayden_Lake` (absent from `glm_estimates` and therefore treated as unseen)—receives the `"..new"` fallback estimate of `5.23` (about \$170,000), while 1-home `Landmark` (`5.14`) and 2-home `Green_Hills` (`5.44`) take their unpooled sample means verbatim.
+Any neighborhood not seen in training, including the empty `Hayden_Lake`, gets the `..new` estimate of 5.23. `Landmark`, with 1 home, and `Green_Hills`, with 2, keep their own sample means.
 
 ### Exercise 8
 
-Add `ames_mixed` to that chunk—identical to `ames_glm` except replacing the unpooled GLM step with a hierarchical mixed-model effect encoding for `Neighborhood`—prepare it on `ames_train`, tidy step `2` into `mixed_estimates`, and filter `mixed_estimates` for `"North_Ames"`, `"Green_Hills"`, `"Landmark"`, and `"..new"`. Render.
+Make `ames_mixed`, the same recipe as `ames_glm` but with a partially pooled, mixed-model effect encoding. Save its estimates as `mixed_estimates` and show the rows for `North_Ames`, `Green_Hills`, `Landmark`, and `..new`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -376,7 +380,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-8
 #| echo: false
 learnr2::question(
-  "Add ames_mixed to that chunk—identical to ames_glm except replacing the unpooled GLM step with a hierarchical mixed-model effect encoding for Neighborhood—prepare it on ames_train, tidy step 2 into mixed_estimates, and filter mixed_estimates for \"North_Ames\", \"Green_Hills\", \"Landmark\", and \"..new\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Make ames_mixed, the same recipe as ames_glm but with a partially pooled, mixed-model effect encoding. Save its estimates as mixed_estimates and show the rows for North_Ames, Green_Hills, Landmark, and ..new. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -404,13 +408,15 @@ mixed_estimates |>
   filter(level %in% c("North_Ames", "Green_Hills", "Landmark", "..new"))
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Using **[lme4](https://cran.r-project.org/package=lme4)** random intercepts via `step_lencode_mixed()` (with fully Bayesian pooling also available via `step_lencode_bayes()`), partial pooling leaves 354-home `North_Ames` (`5.15`) and `"..new"` (`5.23`) unchanged while pulling 2-home `Green_Hills` down from `5.44` to `5.39` and 1-home `Landmark` up from `5.14` to `5.17`.
+Partial pooling shrinks each estimate toward the overall mean, and small neighborhoods shrink the most. `North_Ames`, with 354 homes, does not move, while `Green_Hills`, with 2, drops from 5.44 to 5.39.
 
 ### Exercise 9
 
-Update the end of that chunk to join `glm_estimates` (`no_pooling`) and `mixed_estimates` (`partial_pooling`) with the `ames_train` neighborhood counts `n`, compute `shrinkage = partial_pooling - no_pooling` and `abs_shrinkage`, and print the 8 neighborhoods with the largest absolute shrinkage. Render.
+Join `glm_estimates` and `mixed_estimates` with each neighborhood's training count, as `pooling_comp`, and compute how far partial pooling moved each estimate. Show the 8 neighborhoods that moved the most. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -418,7 +424,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ordinal-and-effect-encodings-9
 #| echo: false
 learnr2::question(
-  "Update the end of that chunk to join glm_estimates (no_pooling) and mixed_estimates (partial_pooling) with the ames_train neighborhood counts n, compute shrinkage = partial_pooling - no_pooling and abs_shrinkage, and print the 8 neighborhoods with the largest absolute shrinkage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Join glm_estimates and mixed_estimates with each neighborhood's training count, as pooling_comp, and compute how far partial pooling moved each estimate. Show the 8 neighborhoods that moved the most. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -450,11 +456,11 @@ slice_head(pooling_comp, n = 8)
 
 ###
 
-Shrinkage scales inversely with sample size: `Green_Hills` (`n = 2`, `shrinkage = -0.0457`, about a 10% shift in dollar price) and `Landmark` (`n = 1`, `shrinkage = +0.0357`) move roughly seven to nine times further toward `5.23` than any neighborhood with 16 or more homes (`Veenker`, `n = 16`, `shrinkage = -0.00516`).
+The smaller the neighborhood, the more its estimate shrinks. `Green_Hills`, with 2 homes, and `Landmark`, with 1, move far more than any neighborhood with 16 or more homes.
 
 ### Exercise 10
 
-Replace the table output at the end of that chunk so that it plots `partial_pooling` on the y-axis against `no_pooling` on the x-axis across active neighborhoods, sizing points by $\sqrt{n}$ at `0.7` opacity over a dashed gray 1-to-1 line with fixed equal coordinate scaling, matching Figure 17.2 of the chapter. Render.
+Replace the table with a plot of the partially pooled estimates against the unpooled ones, sized by the number of homes, with a dashed 1-to-1 line, as in Figure 17.2 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -462,7 +468,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: ordinal-and-effect-encodings-10
 #| echo: false
 learnr2::question(
-  "Replace the table output at the end of that chunk so that it plots partial_pooling on the y-axis against no_pooling on the x-axis across active neighborhoods, sizing points by the square root of n at 0.7 opacity over a dashed gray 1-to-1 line with fixed equal coordinate scaling, matching Figure 17.2 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a plot of the partially pooled estimates against the unpooled ones, sized by the number of homes, with a dashed 1-to-1 line, as in Figure 17.2 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -485,11 +491,11 @@ pooling_comp |>
 
 ###
 
-Large circles representing populous neighborhoods lie virtually on top of the slope-1 line, whereas the smallest dots—where a single home sale could otherwise swing neighborhood predictions wildly—pull vertically toward the `5.23` overall mean.
+Large neighborhoods sit right on the line, so pooling barely changes them. The smallest ones pull toward the overall mean of 5.23.
 
 ### Exercise 11
 
-Improve the partial-pooling comparison plot so it stands alone as a finished graphic. Color points by sample-size group (`"Under 15 homes"` vs `"15+ homes"`), size points by `n`, add a horizontal dotted line at the `"..new"` prior mean (`5.23`) alongside the dashed 1-to-1 identity line, use a minimal theme, and add clear axis and legend titles, a declarative title, a subtitle stating the exact shrinkage on `Green_Hills` and `Landmark`, and a source caption citing `modeldata::ames`. Render.
+Improve the plot. Color the points by whether a neighborhood has under 15 homes, add a dotted line at the new-level estimate, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -497,7 +503,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: ordinal-and-effect-encodings-11
 #| echo: false
 learnr2::question(
-  "Improve the partial-pooling comparison plot so it stands alone as a finished graphic. Color points by sample-size group (\"Under 15 homes\" vs \"15+ homes\"), size points by n, add a horizontal dotted line at the \"..new\" prior mean (5.23) alongside the dashed 1-to-1 identity line, use a minimal theme, and add clear axis and legend titles, a declarative title, a subtitle stating the exact shrinkage on Green_Hills and Landmark, and a source caption citing modeldata::ames. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Color the points by whether a neighborhood has under 15 homes, add a dotted line at the new-level estimate, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -536,9 +542,34 @@ pooling_comp |>
 
 ###
 
-Because an effect encoding embeds a supervised sub-model inside preprocessing, estimating it on the full dataset before splitting leaks outcome information and overfits—it must always be estimated strictly inside each training fold of a **[workflows](https://workflows.tidymodels.org/)** pipeline.
+An effect encoding fits a model of the outcome inside the preprocessing. It must be estimated inside each resample, never on the full data, or outcome information leaks into the predictors.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: ordinal-and-effect-encodings-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot compares partially pooled and unpooled neighborhood effects on log price. Neighborhoods with 15 or more homes sit on the 1-to-1 line, while small ones shrink toward the 5.23 overall mean, such as Green Hills, from 5.44 to 5.39.
+
+###
+
+Partial pooling borrows strength from the other neighborhoods. A level with little data leans on the overall mean, while a level with plenty of data speaks for itself.
+
+### Exercise 13
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -549,7 +580,7 @@ Compare unpooled and partial-pooling effect encodings for Ames neighborhoods
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: ordinal-and-effect-encodings-12
+#| label: ordinal-and-effect-encodings-13
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Compare unpooled and partial-pooling effect encodings for Ames neighborhoods In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -567,15 +598,15 @@ a4c8d12 (HEAD -> main, origin/main) Compare unpooled and partial-pooling effect 
 
 ###
 
-Supervised effect encodings rely on outcome data during preprocessing, whereas *feature hashing* maps arbitrary category strings directly into a fixed number of indicator columns without consulting the outcome or storing a dictionary of known levels.
+Effect encodings use the outcome. *Feature hashing* does not: it maps each category name straight into one of a fixed number of columns.
 
 ## Feature hashing and encoding comparisons
 
-Feature hashing applies a fast cryptographic or non-cryptographic hash function to each category label and takes the remainder modulo $M$ (`num_terms`) to assign it to one of $M$ columns. That fixed footprint handles novel levels automatically and scales to massive vocabularies, at the cost of irreversible column names and *hash collisions* when distinct categories land in the same bucket.
+Feature hashing runs each category name through a hash function and uses the remainder to assign it to one of a fixed number of columns. New levels are handled automatically, but two categories can land in the same column, a *hash collision*.
 
 ### Exercise 1
 
-Add a new chunk to `analysis.qmd` that defines `ames_hash`—matching `ames_glm` except replacing the effect encoding with an unsigned 16-term feature hash (`signed = FALSE`, `num_terms = 16L`) on `Neighborhood`—prepares and bakes the `dummyhash_Neighborhood_` columns across distinct `Neighborhood` values in `ames_train`, and pivots to list each active neighborhood beside the hash column where its indicator equals `1`. Render.
+Start a new chunk that defines `ames_hash`, the same recipe as `ames_glm` but with an unsigned 16-column feature hash for `Neighborhood`. List each training neighborhood with the hash column it lands in. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -583,7 +614,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-hashing-and-encoding-comparisons-1
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that defines ames_hash—matching ames_glm except replacing the effect encoding with an unsigned 16-term feature hash (signed = FALSE, num_terms = 16L) on Neighborhood—prepares and bakes the dummyhash_Neighborhood_ columns across distinct Neighborhood values in ames_train, and pivots to list each active neighborhood beside the hash column where its indicator equals 1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that defines ames_hash, the same recipe as ames_glm but with an unsigned 16-column feature hash for Neighborhood. List each training neighborhood with the hash column it lands in. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -617,11 +648,11 @@ hash_distinct |>
 
 ###
 
-With **textrecipes** `step_dummy_hash()`, every neighborhood string deterministically maps to the exact same column (`North_Ames` to column `14`, `Old_Town` to column `06`, `Landmark` to column `13`), and any unseen category at prediction time hashes cleanly into one of those `16` columns.
+Hashing is deterministic, so a neighborhood always lands in the same column: `North_Ames` in column 14 and `Old_Town` in column 06. An unseen neighborhood also lands in one of the 16 columns.
 
 ### Exercise 2
 
-Replace the pivoted listing in that chunk so that it sums how many distinct training neighborhoods land in each of the 16 `dummyhash_Neighborhood_` columns and counts the frequency of bucket sizes (`neighborhoods` per hash column), matching Table 17.3 of the chapter. Render.
+Replace the listing with a count of how many hash columns hold 0, 1, 2, or more neighborhoods, as in Table 17.3 of the chapter. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -629,7 +660,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-hashing-and-encoding-comparisons-2
 #| echo: false
 learnr2::question(
-  "Replace the pivoted listing in that chunk so that it sums how many distinct training neighborhoods land in each of the 16 dummyhash_Neighborhood_ columns and counts the frequency of bucket sizes (neighborhoods per hash column), matching Table 17.3 of the chapter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the listing with a count of how many hash columns hold 0, 1, 2, or more neighborhoods, as in Table 17.3 of the chapter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -649,11 +680,11 @@ hash_distinct |>
 
 ###
 
-Pigeonholing `28` active neighborhoods into `16` columns leaves `1` column (`dummyhash_Neighborhood_04`) completely empty (`0` neighborhoods), `7` columns collision-free (`1` neighborhood each), and `8` columns with hash collisions (`4` buckets of `2`, `3` buckets of `3`, and column `16` pooling `4` very different neighborhoods: `Edwards`, `Brookside`, `Timberland`, and high-priced `Stone_Brook`).
+Putting 28 neighborhoods into 16 columns leaves one column empty and eight with collisions. Column 16 pools four very different neighborhoods, including the high-priced `Stone_Brook`.
 
 ### Exercise 3
 
-Replace the code in that chunk so that it fits a *signed* 16-term feature hash (`signed = TRUE`, `num_terms = 16L`) on `Neighborhood` in `ames_train`, displays the nonzero signed values (`-1` or `+1`) in colliding columns `05`, `07`, `09`, and `12`, and also prints the column count remaining after appending a zero-variance filter. Render.
+Replace the code with a *signed* 16-column hash of `Neighborhood` in `ames_train`. Show the nonzero values in columns 05, 07, 09, and 12, and the number of columns left after removing zero-variance ones. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -661,7 +692,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-hashing-and-encoding-comparisons-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it fits a signed 16-term feature hash (signed = TRUE, num_terms = 16L) on Neighborhood in ames_train, displays the nonzero signed values (-1 or +1) in colliding columns 05, 07, 09, and 12, and also prints the column count remaining after appending a zero-variance filter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with a signed 16-column hash of Neighborhood in ames_train. Show the nonzero values in columns 05, 07, 09, and 12, and the number of columns left after removing zero-variance ones. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -692,19 +723,44 @@ prep(signed_rec |> step_zv(all_predictors())) |>
 
 ###
 
-Signed hashing uses a second hash bit to assign `+1` or `-1`, separating colliding pairs like `Northwest_Ames` (`+1`) from `Veenker` (`-1`) in column `07` and `Iowa_DOT_and_Rail_Road` (`+1`) from `Gilbert` (`-1`) in column `12`, while `step_zv()` removes empty column `04` to leave `15` active columns.
+Signed hashing gives each category a +1 or a -1, so `Northwest_Ames` (+1) and `Veenker` (-1) can be told apart in column 07. Removing the empty column leaves 15.
 
 ### Exercise 4
 
-Replace the code in that chunk so that it evaluates unsigned feature hashing across candidate widths `num_terms` equal to `8`, `16`, `32`, `64`, and `128` on the `28` active `ames_train` neighborhoods, computing `empty_cols`, `active_cols`, `collision_cols` (columns with at least 2 neighborhoods), and `max_neighborhoods` per column. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is a hash collision?
 
 ```{r}
 #| label: feature-hashing-and-encoding-comparisons-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it evaluates unsigned feature hashing across candidate widths num_terms equal to 8, 16, 32, 64, and 128 on the 28 active ames_train neighborhoods, computing empty_cols, active_cols, collision_cols (columns with at least 2 neighborhoods), and max_neighborhoods per column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is a hash collision?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+A hash collision happens when two different categories land in the same hash column. With 28 neighborhoods in 16 columns, several columns hold two or more neighborhoods, which a model then cannot tell apart.
+
+###
+
+Collisions are the price of hashing's fixed size. And because the column names come from a hash, they cannot be traced back to the categories they hold.
+
+### Exercise 5
+
+Replace the code so that it builds unsigned hashes of `Neighborhood` with 8, 16, 32, 64, and 128 columns, as `hash_grid`. For each, count the empty, active, and colliding columns, and the most neighborhoods in one column. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: feature-hashing-and-encoding-comparisons-5
+#| echo: false
+learnr2::question(
+  "Replace the code so that it builds unsigned hashes of Neighborhood with 8, 16, 32, 64, and 128 columns, as hash_grid. For each, count the empty, active, and colliding columns, and the most neighborhoods in one column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -713,7 +769,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-4-answer
+#| label: feature-hashing-and-encoding-comparisons-5-answer
 #| echo: true
 hash_grid <- map(c(8L, 16L, 32L, 64L, 128L), function(k) {
   mat <- recipe(~ Neighborhood, data = ames_train) |>
@@ -736,19 +792,19 @@ hash_grid
 
 ###
 
-Expanding `num_terms` from `8` to `128` cuts `collision_cols` from `8` (up to `5` neighborhoods in one bucket) down to `3` (at most `2` per bucket), while `empty_cols` surges from `0` to `103`—underscoring why `num_terms` is a tuning parameter paired with `step_zv()`.
+Going from 8 to 128 columns cuts the colliding columns from 8 to 3, but leaves 103 columns empty. The number of columns is a tuning parameter.
 
-### Exercise 5
+### Exercise 6
 
-Update that chunk to plot `active_cols` and `collision_cols` from `hash_grid` against `num_terms` (`8` through `128`) as connected lines and points on a base-2 log x-axis, with a dashed horizontal line at the `28` active neighborhoods. Render.
+Plot the active and colliding columns in `hash_grid` against the number of hash columns, on a log scale, with a dashed line at the 28 neighborhoods. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-5
+#| label: feature-hashing-and-encoding-comparisons-6
 #| echo: false
 learnr2::question(
-  "Update that chunk to plot active_cols and collision_cols from hash_grid against num_terms (8 through 128) as connected lines and points on a base-2 log x-axis, with a dashed horizontal line at the 28 active neighborhoods. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot the active and colliding columns in hash_grid against the number of hash columns, on a log scale, with a dashed line at the 28 neighborhoods. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -759,7 +815,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-5-answer
+#| label: feature-hashing-and-encoding-comparisons-6-answer
 #| echo: true
 #| fig-alt: "Line-and-point chart of active hash columns and colliding hash columns across hash widths 8, 16, 32, 64, and 128 on a base-2 log x-axis, with a dashed line at 28 neighborhoods. Active columns rise from 8 to 25 toward the 28-neighborhood asymptote while colliding columns decline steadily from 8 down to 3."
 hash_grid |>
@@ -773,19 +829,19 @@ hash_grid |>
 
 ###
 
-Even at `128` hash terms—more than four times the `28` active neighborhoods—the birthday paradox still leaves `3` pairwise collisions (`25` active columns for `28` categories), showing why hashing shines brightest when thousands of categories make exact dummy expansion impractical.
+Even with 128 columns, more than four times the 28 neighborhoods, 3 collisions remain. Hashing pays off when there are thousands of categories, too many for dummy variables.
 
-### Exercise 6
+### Exercise 7
 
-For binary classification outcomes, *weight of evidence* (WoE) maps each category to the log Bayes factor comparing outcome odds within that category against overall prior odds. Replace the code in that chunk so that it creates a binary factor `High_Price` (`"above_200k"` when `Sale_Price` is at least $\log_{10}(200000)$, else `"under_200k"`) in `ames_train`, pools neighborhoods with fewer than `10` training homes into `"other"`, fits a WoE step on `Neighborhood`, tidies the WoE step, and prints the 5 highest and 5 lowest `woe` rows (`value`, `n_tot`, `n_above_200k`, `n_under_200k`, and `woe`). Render.
+Make a binary outcome, `High_Price`, for sales of at least \$200,000. Pool neighborhoods with fewer than 10 training homes into one level, and compute the weight of evidence for each `Neighborhood`. Show the 5 highest and 5 lowest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-6
+#| label: feature-hashing-and-encoding-comparisons-7
 #| echo: false
 learnr2::question(
-  "For binary classification outcomes, weight of evidence (WoE) maps each category to the log Bayes factor comparing outcome odds within that category against overall prior odds. Replace the code in that chunk so that it creates a binary factor High_Price (\"above_200k\" when Sale_Price is at least the base-10 log of 200000, else \"under_200k\") in ames_train, pools neighborhoods with fewer than 10 training homes into \"other\", fits a WoE step on Neighborhood, tidies the WoE step, and prints the 5 highest and 5 lowest woe rows (value, n_tot, n_above_200k, n_under_200k, and woe). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Make a binary outcome, High_Price, for sales of at least $200,000. Pool neighborhoods with fewer than 10 training homes into one level, and compute the weight of evidence for each Neighborhood. Show the 5 highest and 5 lowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -794,7 +850,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-6-answer
+#| label: feature-hashing-and-encoding-comparisons-7-answer
 #| echo: true
 woe_tbl <- ames_train |>
   mutate(High_Price = factor(if_else(Sale_Price >= log10(200000), "above_200k", "under_200k"))) |>
@@ -811,19 +867,19 @@ bind_rows(slice_head(woe_tbl, n = 5), slice_tail(woe_tbl, n = 5))
 
 ###
 
-In **embed**, `step_woe()` assigns strongly positive log Bayes factors to `Northridge` (`+4.84`, `54` of `55` homes above \$200,000) and `Northridge_Heights` (`+3.58`, `123` of `131`), strongly negative scores to `Sawyer` (`-4.01`, `1` of `130`) and zero-event `Meadow_Village` (`-16.3`, `0` of `29`), while neural *entity embeddings* via `step_embed()` learn multi-column vector representations for massive-cardinality predictors.
+*Weight of evidence* compares the odds of a high price within a category with the overall odds, on a log scale. `Northridge`, with 54 of its 55 homes above \$200,000, scores +4.84.
 
-### Exercise 7
+### Exercise 8
 
-Tree-based and rule-based models can partition factor levels natively without dummy variables. Replace the code in that chunk so that, with random seed `1001`, it creates 5-fold stratified cross-validation splits `ames_folds` on `ames_train` and compares two 200-tree **[ranger](https://cran.r-project.org/package=ranger)** random forest regression workflows (engine seed `1001`) on `Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude`: `"Native factors"` (untransformed formula) versus `"Dummy indicators"` (dummy-encoding all nominal predictors), storing and printing `rf_comp`. Render.
+With seed 1001, make stratified 5-fold folds, `ames_folds`, from `ames_train`. Compare two 200-tree random forests, with engine seed 1001, on the same six predictors: one using the factors as they are, one using dummy variables. Save the results as `rf_comp`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-7
+#| label: feature-hashing-and-encoding-comparisons-8
 #| echo: false
 learnr2::question(
-  "Tree-based and rule-based models can partition factor levels natively without dummy variables. Replace the code in that chunk so that, with random seed 1001, it creates 5-fold stratified cross-validation splits ames_folds on ames_train and compares two 200-tree ranger random forest regression workflows (engine seed 1001) on Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude: \"Native factors\" (untransformed formula) versus \"Dummy indicators\" (dummy-encoding all nominal predictors), storing and printing rf_comp. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1001, make stratified 5-fold folds, ames_folds, from ames_train. Compare two 200-tree random forests, with engine seed 1001, on the same six predictors: one using the factors as they are, one using dummy variables. Save the results as rf_comp. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -832,7 +888,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-7-answer
+#| label: feature-hashing-and-encoding-comparisons-8-answer
 #| echo: true
 set.seed(1001)
 ames_folds <- vfold_cv(ames_train, v = 5, strata = Sale_Price)
@@ -864,21 +920,23 @@ rf_comp <- bind_rows(
 rf_comp
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Passing untransformed factors directly to **ranger** achieves both a lower 5-fold cross-validated `rmse` (`0.0726` vs. `0.0795`) and higher `rsq` (`0.832` vs. `0.806`) than one-hot dummy indicators, because each tree split can partition subsets of neighborhoods together rather than isolating one indicator column at a time.
+The random forest with native factors has the lower RMSE, 0.0726 against 0.0795. A tree split can group several neighborhoods together, while a dummy variable isolates one at a time.
 
-### Exercise 8
+### Exercise 9
 
-Keep `ames_folds` and `rf_comp`, and extend that chunk to evaluate four **[parsnip](https://parsnip.tidymodels.org/)** linear regression workflows across `ames_folds`—comparing `"Dummy + other"` (`threshold = 0.01` rare-level pooling plus dummy indicators), `"GLM effect (unpooled)"`, `"Mixed effect (pooled)"`, and `"Signed hash (16 terms)"` (each ending with zero-variance filtering on the Chapter 17 spline-and-interaction feature set)—storing and printing `lm_cv`. Render.
+Keep `ames_folds` and `rf_comp`, and compare four linear regressions on `ames_folds`, each encoding `Neighborhood` differently: dummy variables with rare levels pooled, the unpooled and mixed effect encodings, and a signed 16-column hash. Save the results as `lm_cv`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-8
+#| label: feature-hashing-and-encoding-comparisons-9
 #| echo: false
 learnr2::question(
-  "Keep ames_folds and rf_comp, and extend that chunk to evaluate four parsnip linear regression workflows across ames_folds—comparing \"Dummy + other\" (threshold = 0.01 rare-level pooling plus dummy indicators), \"GLM effect (unpooled)\", \"Mixed effect (pooled)\", and \"Signed hash (16 terms)\" (each ending with zero-variance filtering on the Chapter 17 spline-and-interaction feature set)—storing and printing lm_cv. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep ames_folds and rf_comp, and compare four linear regressions on ames_folds, each encoding Neighborhood differently: dummy variables with rare levels pooled, the unpooled and mixed effect encodings, and a signed 16-column hash. Save the results as lm_cv. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -887,7 +945,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-8-answer
+#| label: feature-hashing-and-encoding-comparisons-9-answer
 #| echo: true
 ames_other <- recipe(
   Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude,
@@ -936,19 +994,19 @@ lm_cv
 
 ###
 
-Estimating encodings strictly inside **[rsample](https://rsample.tidymodels.org/)** folds shows that collapsing `Neighborhood` into a single supervised column (`rmse = 0.0803`, `rsq = 0.793` for both GLM and mixed pooling) nearly matches multi-column `Dummy + other` (`rmse = 0.0792`, `rsq = 0.799`), while 16-term signed hashing (`rmse = 0.0838`, `rsq = 0.775`) trades `0.0046` log-10 RMSE for dictionary-free compression.
+A single effect-encoded column, with an RMSE of 0.0803, nearly matches the many dummy columns at 0.0792. The signed hash trails at 0.0838, in exchange for needing no list of levels.
 
-### Exercise 9
+### Exercise 10
 
-Update the end of that chunk to fit all four linear regression encoding workflows on `ames_train` and compute held-out **[yardstick](https://yardstick.tidymodels.org/)** `rmse` and `rsq` on the `588`-home `ames_test` set. Render.
+Fit all four linear regressions on `ames_train` and show their RMSE and R-squared on the 588 homes of `ames_test`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-9
+#| label: feature-hashing-and-encoding-comparisons-10
 #| echo: false
 learnr2::question(
-  "Update the end of that chunk to fit all four linear regression encoding workflows on ames_train and compute held-out yardstick rmse and rsq on the 588-home ames_test set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit all four linear regressions on ames_train and show their RMSE and R-squared on the 588 homes of ames_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -957,7 +1015,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-9-answer
+#| label: feature-hashing-and-encoding-comparisons-10-answer
 #| echo: true
 imap(enc_recipes, function(rec, nm) {
   fit_wf <- workflow() |>
@@ -977,46 +1035,11 @@ imap(enc_recipes, function(rec, nm) {
 
 ###
 
-Held-out test performance on `ames_test` reproduces the cross-validated ordering closely: `Dummy + other` leads at `rmse = 0.0736` (`rsq = 0.836`), followed by `GLM effect (unpooled)` (`0.0757`, `rsq = 0.827`), `Mixed effect (pooled)` (`0.0758`, `rsq = 0.827`), and `Signed hash (16 terms)` (`0.0771`, `rsq = 0.820`).
-
-### Exercise 10
-
-Replace the test-set table at the end of that chunk so that it filters `lm_cv` to `rmse` and plots `encoding` ordered from lowest to highest `mean` RMSE on the y-axis against `mean` on the x-axis, with points and horizontal $\pm 1$ standard error intervals. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: feature-hashing-and-encoding-comparisons-10
-#| echo: false
-learnr2::question(
-  "Replace the test-set table at the end of that chunk so that it filters lm_cv to rmse and plots encoding ordered from lowest to highest mean RMSE on the y-axis against mean on the x-axis, with points and horizontal plus-or-minus 1 standard error intervals. Render. Take a screenshot of the plot in your rendered page and paste it below.",
-  type = "reflection",
-  allow_image = TRUE,
-  allow_text = FALSE,
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: feature-hashing-and-encoding-comparisons-10-answer
-#| echo: true
-#| fig-alt: "Dot-and-interval chart of 5-fold cross-validated log-10 RMSE (mean plus or minus one standard error) across four linear regression neighborhood encodings. Dummy + other (0.0792), Mixed effect (0.0803), and GLM effect (0.0803) have overlapping intervals around 0.078 to 0.083, whereas Signed hash with 16 terms sits higher at 0.0838."
-lm_cv |>
-  filter(.metric == "rmse") |>
-  ggplot(aes(x = mean, y = reorder(encoding, -mean))) +
-  geom_point() +
-  geom_errorbar(aes(xmin = mean - std_err, xmax = mean + std_err), width = 0.2)
-```
-
-###
-
-One-standard-error intervals for `Dummy + other` (`0.0769` to `0.0816`), `Mixed effect (pooled)` (`0.0779` to `0.0827`), and `GLM effect (unpooled)` (`0.0779` to `0.0828`) overlap broadly, showing that a single supervised effect column captures nearly all neighborhood signal beyond the 40-column latitude/longitude spline surface.
+The test results follow the same order as cross-validation, with pooled dummy variables best at an RMSE of 0.0736. The cross-validated estimates were a good guide to performance on new data.
 
 ### Exercise 11
 
-Improve the cross-validated encoding comparison plot by combining `rf_comp` (`"Random Forest"`) and `lm_cv` (`"Linear Regression"`), filtering to `rmse`, coloring by model family, ordering all six workflows from most accurate (top) to least accurate (bottom), plotting `mean` $\pm 1$ `std_err` intervals, and adding clear axis and legend labels, a declarative title, a subtitle stating both the native-factor random forest advantage (`0.0726` vs. `0.0795`) and single-column effect-encoding performance (`0.0803`), and a source caption citing `modeldata::ames`, with a minimal theme. Render.
+Replace the table with a plot of the cross-validated RMSE in `lm_cv` for each encoding, with error bars of one standard error, ordered by RMSE. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1024,7 +1047,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: feature-hashing-and-encoding-comparisons-11
 #| echo: false
 learnr2::question(
-  "Improve the cross-validated encoding comparison plot by combining rf_comp (\"Random Forest\") and lm_cv (\"Linear Regression\"), filtering to rmse, coloring by model family, ordering all six workflows from most accurate (top) to least accurate (bottom), plotting mean plus-or-minus 1 std_err intervals, and adding clear axis and legend labels, a declarative title, a subtitle stating both the native-factor random forest advantage (0.0726 vs. 0.0795) and single-column effect-encoding performance (0.0803), and a source caption citing modeldata::ames, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a plot of the cross-validated RMSE in lm_cv for each encoding, with error bars of one standard error, ordered by RMSE. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1036,6 +1059,41 @@ learnr2::question(
 
 ```{r}
 #| label: feature-hashing-and-encoding-comparisons-11-answer
+#| echo: true
+#| fig-alt: "Dot-and-interval chart of 5-fold cross-validated log-10 RMSE (mean plus or minus one standard error) across four linear regression neighborhood encodings. Dummy + other (0.0792), Mixed effect (0.0803), and GLM effect (0.0803) have overlapping intervals around 0.078 to 0.083, whereas Signed hash with 16 terms sits higher at 0.0838."
+lm_cv |>
+  filter(.metric == "rmse") |>
+  ggplot(aes(x = mean, y = reorder(encoding, -mean))) +
+  geom_point() +
+  geom_errorbar(aes(xmin = mean - std_err, xmax = mean + std_err), width = 0.2)
+```
+
+###
+
+The intervals for dummy variables and both effect encodings overlap broadly. One effect-encoded column captures nearly all of the neighborhood signal.
+
+### Exercise 12
+
+Improve the plot. Add the two random forests from `rf_comp`, color by model family, order all six from most to least accurate, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: feature-hashing-and-encoding-comparisons-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Add the two random forests from rf_comp, color by model family, order all six from most to least accurate, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: feature-hashing-and-encoding-comparisons-12-answer
 #| echo: true
 #| fig-alt: "Dot-and-errorbar chart comparing 5-fold cross-validated log-10 sale-price RMSE (mean plus or minus one standard error) across six Ames workflows colored by model family (Random Forest vs. Linear Regression). Random Forest with native factors is most accurate at 0.0726 (versus 0.0795 with dummy indicators), while Linear Regression with Dummy + other (0.0792) and single-column pooled or unpooled effect encodings (0.0803) outperform 16-term signed hashing (0.0838)."
 bind_rows(
@@ -1059,9 +1117,34 @@ bind_rows(
 
 ###
 
-Choosing an encoding matches the algorithm to the cardinality: leave factors native for trees and rules (`0.0726` vs. `0.0795`), use dummy variables when level counts are modest, and reach for resampled effect encodings (`0.0803`) or tuned signed hashing (`0.0838`) when high cardinality or novel categories rule out standard indicators.
+Match the encoding to the model. Trees can use native factors, dummy variables suit factors with a modest number of levels, and effect encodings or hashing handle many levels or new ones.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: feature-hashing-and-encoding-comparisons-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The chart compares the cross-validated RMSE of six workflows. Random forests with native factors are the most accurate, at 0.0726 against 0.0795 with dummy variables, while single-column effect encodings reach 0.0803 in linear models.
+
+###
+
+The chapter also mentions *entity embeddings*, which use a neural network to learn several numeric columns for each category of a predictor with a very large number of levels.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -1072,7 +1155,7 @@ Evaluate feature hashing, weight of evidence, and resampled encodings
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: feature-hashing-and-encoding-comparisons-12
+#| label: feature-hashing-and-encoding-comparisons-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Evaluate feature hashing, weight of evidence, and resampled encodings In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1091,13 +1174,13 @@ a4c8d12 Compare unpooled and partial-pooling effect encodings for Ames neighborh
 
 ###
 
-Versioning both your partial-pooling shrinkage diagnostics and your resampled workflow benchmarks documents why a preprocessing choice earned its place in the final model.
+Weight of evidence works only for a binary outcome, which is why this tutorial made `High_Price` from the sale price.
 
 ## Summary
 
-This tutorial covered [Chapter 17: Encoding Categorical Data](https://www.tmwr.org/categorical.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned when tree- and rule-based models should keep categorical predictors as native factors, how to encode ordered factors, how to estimate unpooled and partial-pooling effect encodings inside resampled workflows with **embed**, and how to compress high-cardinality categories with signed and unsigned feature hashing in **textrecipes** as well as weight-of-evidence transformations.
+This tutorial covered [Chapter 17: Encoding Categorical Data](https://www.tmwr.org/categorical.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You saw when models can keep factors as they are, encoded ordered factors, estimated effect encodings with and without partial pooling using **embed**, and compressed neighborhoods with feature hashing from **textrecipes** and with weight of evidence.
 
-For deeper empirical benchmarks comparing categorical encodings across model families, read Chapter 5 (*Encoding Categorical Predictors*) of Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection*](https://bookdown.org/max/FES/). For case studies applying feature hashing and learned embeddings to text and high-cardinality tokens, see Emil Hvitfeldt and Julia Silge's [*Supervised Machine Learning for Text Analysis in R*](https://smltar.com/).
+For more, read Chapter 5 of Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection*](https://bookdown.org/max/FES/). For feature hashing and embeddings applied to text, see Emil Hvitfeldt and Julia Silge's [*Supervised Machine Learning for Text Analysis in R*](https://smltar.com/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1123,7 +1206,7 @@ Your answer should look like `https://github.com/your-github-username/encoding-c
 
 ###
 
-Your completed `analysis.qmd` traces categorical preprocessing from 4-column building-type indicators to partial-pooling mixed models, hash-collision diagnostics, and 5-fold cross-validated benchmarks on 2,930 Ames homes.
+The Ames data has only 29 neighborhoods, so dummy variables still work here. The encodings in this tutorial matter most for predictors with hundreds or thousands of levels.
 
 ### Exercise 2
 
@@ -1151,7 +1234,7 @@ Your answer should look like `https://your-github-username.github.io/encoding-ca
 
 ###
 
-Whenever a supervised encoding like `step_lencode_glm()`, `step_lencode_mixed()`, `step_woe()`, or `step_embed()` enters a pipeline, bundling the recipe inside a resampled workflow is the safeguard that keeps outcome-based preprocessing honest.
+Bundle any encoding that uses the outcome into a workflow, so that it is estimated again inside every resample. That keeps the performance estimates honest.
 
 ## Your Answers
 

@@ -34,7 +34,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 13: Grid Search](https://www.tmwr.org/grid-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to construct regular factorial and space-filling hyperparameter grids, evaluate candidate configurations across cross-validation resamples on microscopy cell data, finalize workflows for test-set prediction, and accelerate tuning with submodel optimizations and ANOVA racing.
+This tutorial covers [Chapter 13: Grid Search](https://www.tmwr.org/grid-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will build grids of candidate tuning parameter values, evaluate them on microscopy cell data, and make the search faster with racing. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -105,15 +105,15 @@ library(scales)
 
 ###
 
-Loading **tidymodels** attaches **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[rsample](https://rsample.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, **[tune](https://tune.tidymodels.org/)**, and **[dials](https://dials.tidymodels.org/)** together, while **finetune** adds racing methods that discard weak parameter combinations mid-search.
+Loading **tidymodels** attaches **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[rsample](https://rsample.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, **[tune](https://tune.tidymodels.org/)**, and **[dials](https://dials.tidymodels.org/)** together. **finetune** adds racing methods, which drop weak candidates partway through a search.
 
 ## Regular and space-filling grids
 
-A *regular grid* combines candidate values factorially across every parameter, whereas *irregular* and *space-filling grids* spread points across the joint parameter space without requiring a full factorial product. This section builds both grid families for a single-layer neural network and evaluates them on the `cells` microscopy dataset from **modeldata**.
+A *regular grid* crosses a few values of each parameter, while a *space-filling grid* spreads its points across the whole parameter space. This section builds both for a neural network and evaluates them on the `cells` data from **modeldata**.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that defines a classification multilayer perceptron specification (`mlp_spec`) using the **[nnet](https://cran.r-project.org/package=nnet)** engine with `trace = 0` and marks `hidden_units`, `penalty`, and `epochs` for tuning. Extract its **dials** parameter set (`mlp_param`) and display a summary table showing each parameter's `id`, lower default bound `range_low`, upper default bound `range_high`, and logical flag `has_log10_trans` indicating whether a transformation is attached. Render.
+Add a chunk that defines `mlp_spec`, a **[nnet](https://cran.r-project.org/package=nnet)** neural network classifier that tunes `hidden_units`, `penalty`, and `epochs`. Save its tuning parameters as `mlp_param`, and show each one's default range and whether it uses a log scale. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -121,7 +121,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that defines a classification multilayer perceptron specification (mlp_spec) using the nnet engine with trace = 0 and marks hidden_units, penalty, and epochs for tuning. Extract its dials parameter set (mlp_param) and display a summary table showing each parameter's id, lower default bound range_low, upper default bound range_high, and logical flag has_log10_trans indicating whether a transformation is attached. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that defines mlp_spec, a nnet neural network classifier that tunes hidden_units, penalty, and epochs. Save its tuning parameters as mlp_param, and show each one's default range and whether it uses a log scale. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -148,11 +148,11 @@ tibble(
 
 ###
 
-Every parameter in `mlp_param` arrives complete with sensible defaults: `hidden_units` spans `1` to `10`, `epochs` spans `10` to `1000`, and weight decay `penalty` spans `-10` to `0` on the base-10 log scale (`10^-10` to `1`). Setting `trace = 0` suppresses iteration-by-iteration training output from **nnet** while weight decay guards against overfitting across longer epoch counts.
+Every parameter in `mlp_param` comes with a sensible default range. The `penalty` range of -10 to 0 is on the log10 scale, so the weight decay runs from almost nothing up to 1.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it constructs a regular grid from `mlp_param` with `3` levels for `hidden_units`, `2` levels for `penalty`, and `2` levels for `epochs`, and prints all 12 rows. Render.
+Replace the code so that it builds a regular grid from `mlp_param` with 3 levels of `hidden_units` and 2 levels each of `penalty` and `epochs`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -160,7 +160,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it constructs a regular grid from mlp_param with 3 levels for hidden_units, 2 levels for penalty, and 2 levels for epochs, and prints all 12 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it builds a regular grid from mlp_param with 3 levels of hidden_units and 2 levels each of penalty and epochs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -182,11 +182,11 @@ mlp_spec |>
 
 ###
 
-`grid_regular()` spaces each parameter evenly across its default range (`hidden_units` at `1`, `5`, and `10`, `penalty` at `10^-10` and `1`, and `epochs` at `10` and `1000`), producing $3 \times 2 \times 2 = 12$ unconfounded factorial combinations. You can also build custom factorial grids manually with `tidyr::crossing()` when you want specific hand-picked levels.
+A regular grid spaces each parameter's levels evenly across its range and crosses every level with every other, which gives 12 candidates here. Because every combination appears, the effect of each parameter can be seen apart from the others.
 
 ### Exercise 3
 
-Replace the code in that chunk so that with random seed `1301`, it generates a 1,000-row random grid from `mlp_param` on the natural parameter scale and summarizes `min_units`, `max_units`, `min_penalty`, `median_penalty`, `mean_penalty`, `median_log10_penalty` (the median of base-10 log `penalty`), and `median_epochs`. Render.
+Replace the code so that it draws a random grid of 1,000 candidates from `mlp_param`, with seed 1301, and summarizes each parameter's values. Include the median of `penalty` on the log10 scale. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -194,7 +194,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that with random seed 1301, it generates a 1,000-row random grid from mlp_param on the natural parameter scale and summarizes min_units, max_units, min_penalty, median_penalty, mean_penalty, median_log10_penalty (the median of base-10 log penalty), and median_epochs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it draws a random grid of 1,000 candidates from mlp_param, with seed 1301, and summarizes each parameter's values. Include the median of penalty on the log10 scale. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -224,11 +224,11 @@ mlp(hidden_units = tune(), penalty = tune(), epochs = tune()) |>
 
 ###
 
-Because `grid_random()` draws uniformly on `penalty`'s base-10 log scale before converting back to natural units, `median_log10_penalty` lands right near `-5.21` (`median_penalty = 0.00000612`) while `mean_penalty` is pulled up to `0.0437` by values near `1`. Sampling directly on the natural `[0, 1]` scale would have crammed nearly every candidate above `0.01` and ignored weak regularization completely.
+The grid draws `penalty` evenly on the log10 scale, so the median of its log10 values is -5.21, near the middle of the range. A few values close to 1 pull the plain mean up to 0.0437.
 
 ### Exercise 4
 
-Small random grids often leave clusters and empty gaps. Replace the code in that chunk so that it compares three 20-candidate designs on the transformed scale (`original = FALSE`): a random grid with random seed `1302`, a Latin hypercube space-filling grid with random seed `1303`, and a maximum entropy space-filling grid with random seed `1303`. Rescale each column of each 20-point grid to `[0, 1]` and compute the minimum (`min_nn_dist`), mean (`mean_nn_dist`), and standard deviation (`sd_nn_dist`) of each candidate's Euclidean distance to its nearest neighbor. Render.
+Replace the code so that it makes three 20-point grids from `mlp_param`: random (seed 1302), Latin hypercube (seed 1303), and maximum entropy (seed 1303). Keep `penalty` on its log scale. Compare how far each point sits from its nearest neighbor. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -236,7 +236,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-4
 #| echo: false
 learnr2::question(
-  "Small random grids often leave clusters and empty gaps. Replace the code in that chunk so that it compares three 20-candidate designs on the transformed scale (original = FALSE): a random grid with random seed 1302, a Latin hypercube space-filling grid with random seed 1303, and a maximum entropy space-filling grid with random seed 1303. Rescale each column of each 20-point grid to [0, 1] and compute the minimum (min_nn_dist), mean (mean_nn_dist), and standard deviation (sd_nn_dist) of each candidate's Euclidean distance to its nearest neighbor. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it makes three 20-point grids from mlp_param: random (seed 1302), Latin hypercube (seed 1303), and maximum entropy (seed 1303). Keep penalty on its log scale. Compare how far each point sits from its nearest neighbor. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -276,11 +276,11 @@ bind_rows(
 
 ###
 
-On the unit cube, the closest pair of points in the random design sits just `0.122` apart (`mean_nn_dist = 0.241`), whereas Latin hypercube pushes minimum separation to `0.158` and **tune**'s default maximum entropy design more than doubles minimum separation to `0.311` (`mean_nn_dist = 0.394`) with the lowest spread (`0.0714`).
+The closest pair of points in the random grid sits just 0.122 apart, while the maximum entropy grid, the default in **tune**, keeps every pair at least 0.311 apart. Space-filling grids avoid wasting candidates on near duplicates.
 
 ### Exercise 5
 
-Replace the code in that chunk so that it plots a 3-by-3 scatterplot matrix of `hidden_units`, `penalty`, and `epochs` comparing the 20-point random design (seed `1302`) and the 20-point Latin hypercube design (seed `1303`) on the transformed scale (`original = FALSE`), coloring points by `design`. Render.
+Replace the code with a scatterplot matrix of `hidden_units`, `penalty`, and `epochs` that compares the 20-point random grid (seed 1302) with the Latin hypercube grid (seed 1303), keeping `penalty` on its log scale. Color the points by design. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -288,7 +288,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: regular-and-space-filling-grids-5
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it plots a 3-by-3 scatterplot matrix of hidden_units, penalty, and epochs comparing the 20-point random design (seed 1302) and the 20-point Latin hypercube design (seed 1303) on the transformed scale (original = FALSE), coloring points by design. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a scatterplot matrix of hidden_units, penalty, and epochs that compares the 20-point random grid (seed 1302) with the Latin hypercube grid (seed 1303), keeping penalty on its log scale. Color the points by design. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -320,11 +320,11 @@ bind_rows(rand_20, lhd_20) |>
 
 ###
 
-In `ggforce::facet_matrix()`, every one-dimensional margin of a Latin hypercube divides its parameter range into 20 equal strata with exactly one point per stratum, preventing the near-duplicate pairs visible among the random points.
+A Latin hypercube splits each parameter's range into 20 equal slices and puts exactly one point in each. That is why the random points bunch up in places while the Latin hypercube points spread out.
 
 ### Exercise 6
 
-Now load `cells` from **modeldata** (Hill et al.'s automated microscopy dataset of 2,019 human breast cancer cells) and remove the unused `case` column. Replace the code in that chunk so that it counts `class` (`"PS"` poorly segmented vs. `"WS"` well segmented) alongside each class proportion `prop`, the number of predictors `n_predictors`, and the median (`median_abs_skew`) and maximum (`max_abs_skew`) absolute standardized third-moment skewness across all numeric predictors. Render.
+Replace the code so that it loads `cells` from **modeldata**, drops the `case` column, and saves the result as `cells_clean`. Count the cells in each `class`, and add the number of predictors and their median and largest absolute skewness. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -332,7 +332,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-6
 #| echo: false
 learnr2::question(
-  "Now load cells from modeldata (Hill et al.'s automated microscopy dataset of 2,019 human breast cancer cells) and remove the unused case column. Replace the code in that chunk so that it counts class (\"PS\" poorly segmented vs. \"WS\" well segmented) alongside each class proportion prop, the number of predictors n_predictors, and the median (median_abs_skew) and maximum (max_abs_skew) absolute standardized third-moment skewness across all numeric predictors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it loads cells from modeldata, drops the case column, and saves the result as cells_clean. Count the cells in each class, and add the number of predictors and their median and largest absolute skewness. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -362,11 +362,11 @@ cells_clean |>
 
 ###
 
-Across 2,019 cells, 64.4% (`1,300`) are poorly segmented (`"PS"`) and 35.6% (`719`) are well segmented (`"WS"`), making ROC AUC far more informative than raw accuracy. Half of the 56 shape and intensity predictors have absolute skewness above `2.16` (peaking at `13.1`), which can distort variance-based principal component analysis unless skewed tails are tamed first.
+Of the 2,019 cells in this microscopy study by Hill and colleagues, 64.4% are poorly segmented (`PS`) and the rest well segmented (`WS`). With classes this unbalanced, ROC AUC tells us more than accuracy.
 
 ### Exercise 7
 
-Test why Chapter 13 applies normalization *both before and after* PCA extraction. Replace the code in that chunk so that on `cells` (without `case`), it preps and bakes two 5-component PCA recipes—both starting with a Yeo-Johnson transformation and initial normalization of numeric predictors, and the second adding a trailing normalization step after PCA—and prints a 5-row tibble comparing `sd_before_second_norm` and `sd_after_second_norm` for `PC1` through `PC5`. Render.
+Replace the code so that it compares the standard deviations of the first five PCA components of `cells_clean`, with and without a second normalization after the PCA step. Both versions apply a Yeo-Johnson transformation and normalize before PCA. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -374,7 +374,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-7
 #| echo: false
 learnr2::question(
-  "Test why Chapter 13 applies normalization both before and after PCA extraction. Replace the code in that chunk so that on cells (without case), it preps and bakes two 5-component PCA recipes—both starting with a Yeo-Johnson transformation and initial normalization of numeric predictors, and the second adding a trailing normalization step after PCA—and prints a 5-row tibble comparing sd_before_second_norm and sd_after_second_norm for PC1 through PC5. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it compares the standard deviations of the first five PCA components of cells_clean, with and without a second normalization after the PCA step. Both versions apply a Yeo-Johnson transformation and normalize before PCA. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -405,11 +405,11 @@ tibble(
 
 ###
 
-Even though all 56 inputs were normalized to unit variance before PCA, `PC1` captures far more correlated variance (`SD = 3.58`) than `PC5` (`SD = 1.68`). Adding `step_normalize()` after `step_pca()` puts every retained component back onto unit standard deviation (`1.00`) so weight decay `penalty` penalizes all neural network input weights equally.
+Even with every input normalized first, `PC1` has a standard deviation of 3.58 and `PC5` only 1.68. Normalizing again after PCA puts every component on the same scale, so the weight decay penalty treats them all equally.
 
 ### Exercise 8
 
-To keep grid searches fast while reserving a large held-out test set for workflow finalization, take a stratified split of `cells_clean` with random seed `1304` putting `400` cells into `cells_train` and the remaining `1,619` cells into `cells_test`, and create 5-fold stratified cross-validation resamples (`cell_folds`) from `cells_train`. Build a workflow (`mlp_wflow`) combining `mlp_spec` with a recipe that normalizes numeric predictors, extracts `num_comp` PCA components (marked for tuning), and normalizes again, then extract and update its parameter set (`wflow_param`) to `hidden_units` in `[1, 5]`, `epochs` in `[40, 100]`, and `num_comp` in `[2, 10]`, printing `wflow_param`. Render.
+With seed 1304, split `cells_clean` into 400 training cells, `cells_train`, and the rest, `cells_test`. Make 5 folds of `cells_train`, called `cell_folds`. Build `mlp_wflow`, which also tunes the number of PCA components, and save its parameters as `wflow_param`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -417,7 +417,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-8
 #| echo: false
 learnr2::question(
-  "To keep grid searches fast while reserving a large held-out test set for workflow finalization, take a stratified split of cells_clean with random seed 1304 putting 400 cells into cells_train and the remaining 1,619 cells into cells_test, and create 5-fold stratified cross-validation resamples (cell_folds) from cells_train. Build a workflow (mlp_wflow) combining mlp_spec with a recipe that normalizes numeric predictors, extracts num_comp PCA components (marked for tuning), and normalizes again, then extract and update its parameter set (wflow_param) to hidden_units in [1, 5], epochs in [40, 100], and num_comp in [2, 10], printing wflow_param. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1304, split cells_clean into 400 training cells, cells_train, and the rest, cells_test. Make 5 folds of cells_train, called cell_folds. Build mlp_wflow, which also tunes the number of PCA components, and save its parameters as wflow_param. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -453,13 +453,15 @@ wflow_param <- mlp_wflow |>
 wflow_param
 ```
 
+The rest of this tutorial uses these objects. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-`extract_parameter_set_dials()` collects tuning parameters from both the model (`hidden_units`, `penalty`, `epochs`) and the recipe (`num_comp`) into a single 4-parameter set. Note that **dials** defaults `num_comp` to a narrow `[1, 4]` range, so `update()` is essential whenever you want PCA to explore higher component counts—or `0` components, which `step_pca()` treats as a shortcut to bypass feature extraction and keep the original predictors.
+The parameter set now holds `num_comp` from the recipe alongside the three model parameters. Its default range of 1 to 4 is narrow, so we widen it to reach 10 components.
 
 ### Exercise 9
 
-Evaluate a regular grid on `mlp_wflow` across `cell_folds` using random seed `1305`, setting `levels` to `2` for `hidden_units`, `2` for `penalty`, `1` for `epochs`, and `2` for `num_comp` (`8` factorial configurations) and measuring ROC AUC (`roc_auc`). Display all 8 parameter configurations ranked by ROC AUC without the `.estimator` column. Render.
+Tune `mlp_wflow` on `cell_folds` with seed 1305, using a regular grid with 2 levels of each parameter but 1 of `epochs`. Save the results as `mlp_reg_tune`, and show all 8 candidates ranked by ROC AUC. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -467,7 +469,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-9
 #| echo: false
 learnr2::question(
-  "Evaluate a regular grid on mlp_wflow across cell_folds using random seed 1305, setting levels to 2 for hidden_units, 2 for penalty, 1 for epochs, and 2 for num_comp (8 factorial configurations) and measuring ROC AUC (roc_auc). Display all 8 parameter configurations ranked by ROC AUC without the .estimator column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Tune mlp_wflow on cell_folds with seed 1305, using a regular grid with 2 levels of each parameter but 1 of epochs. Save the results as mlp_reg_tune, and show all 8 candidates ranked by ROC AUC. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -497,11 +499,11 @@ show_best(mlp_reg_tune, metric = "roc_auc", n = 8) |>
 
 ###
 
-All four `num_comp = 10` configurations beat every `num_comp = 2` configuration (`0.815–0.861` vs. `0.742–0.764`), and strong weight decay (`penalty = 1`) lifts the 5-unit network from `0.837` (`SE = 0.0143`) to `0.861` (`SE = 0.00869`) while the 1-unit penalized model reaches `0.849` (`SE = 0.0114`).
+Every candidate with 10 PCA components beats every candidate with 2, and the best reaches a ROC AUC of 0.861.
 
 ### Exercise 10
 
-Prepping and baking a 10-component renormalized PCA recipe once on `cells_train` (`pca_train`) and `cells_test` (`pca_test`) avoids repeating singular-value decomposition inside every candidate loop while exploring continuous space-filling combinations of `hidden_units` (`[1, 6]`), `penalty`, and `epochs` (`[40, 120]`). Create 5-fold stratified resamples (`pca_folds`) on `pca_train` with random seed `1304`, generate an 8-candidate space-filling grid (`sfd_grid`) with random seed `1306`, evaluate `mlp_pca_wflow` (`class ~ .` with `mlp_spec`) across `pca_folds` using random seed `1306`, and print the top 5 configurations without `.estimator`. Render.
+Apply a 10-component PCA recipe once, making `pca_train` and `pca_test`, and make 5 folds of `pca_train`, `pca_folds`, with seed 1304. Tune `mlp_spec` on those folds over an 8-point space-filling grid, `sfd_grid`, with seed 1306. Show the top 5 candidates. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -509,7 +511,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: regular-and-space-filling-grids-10
 #| echo: false
 learnr2::question(
-  "Prepping and baking a 10-component renormalized PCA recipe once on cells_train (pca_train) and cells_test (pca_test) avoids repeating singular-value decomposition inside every candidate loop while exploring continuous space-filling combinations of hidden_units ([1, 6]), penalty, and epochs ([40, 120]). Create 5-fold stratified resamples (pca_folds) on pca_train with random seed 1304, generate an 8-candidate space-filling grid (sfd_grid) with random seed 1306, evaluate mlp_pca_wflow (class ~ . with mlp_spec) across pca_folds using random seed 1306, and print the top 5 configurations without .estimator. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Apply a 10-component PCA recipe once, making pca_train and pca_test, and make 5 folds of pca_train, pca_folds, with seed 1304. Tune mlp_spec on those folds over an 8-point space-filling grid, sfd_grid, with seed 1306. Show the top 5 candidates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -551,13 +553,15 @@ show_best(mlp_sfd_tune, metric = "roc_auc", n = 5) |>
   select(-.estimator)
 ```
 
+The rest of this tutorial uses these objects. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Across just `8` maximum entropy candidates, the space-filling grid identifies both a strongly penalized 5-unit model (`hidden_units = 5`, `penalty = 1`, `epochs = 74`, `mean = 0.864`) and a compact 1-unit interior configuration (`hidden_units = 1`, `penalty = 0.0373`, `epochs = 62`, `mean = 0.858`).
+Running PCA once, outside the workflow, saves repeating it for every candidate in every fold. With only 8 candidates, the space-filling grid still finds a network with a ROC AUC of 0.864.
 
 ### Exercise 11
 
-Plot the default performance profile chart of the regular grid results (`mlp_reg_tune`) with `legend.position = "top"` to inspect how resampled ROC AUC varies across `hidden_units`, `penalty`, and `num_comp`. Render.
+Replace the code with the default plot of the regular grid results in `mlp_reg_tune`, with the legend at the top. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -565,7 +569,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: regular-and-space-filling-grids-11
 #| echo: false
 learnr2::question(
-  "Plot the default performance profile chart of the regular grid results (mlp_reg_tune) with legend.position = \"top\" to inspect how resampled ROC AUC varies across hidden_units, penalty, and num_comp. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with the default plot of the regular grid results in mlp_reg_tune, with the legend at the top. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -585,11 +589,11 @@ autoplot(mlp_reg_tune) +
 
 ###
 
-Because a regular grid crosses every level factorially, each line isolates the effect of `hidden_units` and `penalty` cleanly without confounding from the other parameters. In contrast, calling `autoplot()` on an irregular space-filling grid produces marginal scatterplots where each point carries different values of the remaining parameters, which can mask or invert true effects.
+Because a regular grid crosses every level, each line shows the effect of `hidden_units` and `penalty` cleanly. The same plot of a space-filling grid mixes different values of the other parameters into each point, which can hide real effects.
 
 ### Exercise 12
 
-Improve the regular grid performance plot by extracting the resampled metrics from `mlp_reg_tune` and plotting `hidden_units` on the x-axis against `mean` ROC AUC (with vertical `mean ± std_err` error bars, lines, and points) faceted by `num_comp` (`"2 PCA Components"` vs. `"10 PCA Components"`), coloring by readable `penalty` labels (`"10^-10 (Negligible)"` vs. `"1 (Strong)"`). Add a clear title, a subtitle stating the ROC AUC jump from 2 to 10 PCA components and strong weight decay (`0.861` vs. `0.761`), axis and legend titles, a source caption naming `modeldata::cells`, and a minimal theme. Render.
+Improve the plot: mean ROC AUC with error bars against `hidden_units`, one panel per number of PCA components, and one color per `penalty`. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -597,7 +601,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: regular-and-space-filling-grids-12
 #| echo: false
 learnr2::question(
-  "Improve the regular grid performance plot by extracting the resampled metrics from mlp_reg_tune and plotting hidden_units on the x-axis against mean ROC AUC (with vertical mean +- std_err error bars, lines, and points) faceted by num_comp (\"2 PCA Components\" vs. \"10 PCA Components\"), coloring by readable penalty labels (\"10^-10 (Negligible)\" vs. \"1 (Strong)\"). Add a clear title, a subtitle stating the ROC AUC jump from 2 to 10 PCA components and strong weight decay (0.861 vs. 0.761), axis and legend titles, a source caption naming modeldata::cells, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot: mean ROC AUC with error bars against hidden_units, one panel per number of PCA components, and one color per penalty. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -646,9 +650,34 @@ collect_metrics(mlp_reg_tune) |>
 
 ###
 
-Adding standard-error intervals shows that at `10` PCA components and `penalty = 1`, the 1-unit (`0.849 ± 0.011`) and 5-unit (`0.861 ± 0.009`) models sit right next to each other, highlighting the trade-off between raw peak score and model simplicity when finalizing a workflow.
+The error bars show that the 1-unit network, at 0.849, is almost as good as the 5-unit network, at 0.861. A simpler model with nearly the same score is often the better choice.
 
 ### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: regular-and-space-filling-grids-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows cross-validated ROC AUC for networks with 1 and 5 hidden units, with weak or strong weight decay, in one panel for 2 PCA components and one for 10. Every model with 10 components beats every model with 2, and strong weight decay with 10 components does best, at 0.861.
+
+###
+
+Each error bar spans one standard error of the mean across the 5 folds. When two bars overlap, the resamples cannot clearly tell those candidates apart.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -659,7 +688,7 @@ Evaluate regular and space-filling grids on cell segmentation
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: regular-and-space-filling-grids-13
+#| label: regular-and-space-filling-grids-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Evaluate regular and space-filling grids on cell segmentation In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -677,15 +706,15 @@ a4c91e2 (HEAD -> main, origin/main) Evaluate regular and space-filling grids on 
 
 ###
 
-`tune_grid()` evaluates candidate configurations across resamples so you can choose hyperparameters responsibly, and it deliberately discards intermediate fold fits once metrics are computed—meaning no final model exists until you explicitly finalize and fit the workflow.
+Grid search throws away the models it fits on each fold once their metrics are computed. No final model exists until you choose the parameters and fit the workflow on the whole training set.
 
 ## Finalizing workflows and efficient search
 
-After choosing hyperparameters—either automatically or by favoring a simpler model—you splice them into the workflow and fit once on the full training set. You can also cut grid search runtime dramatically through *submodel optimization*, *parallel worker delegation*, and *ANOVA racing*.
+After choosing tuning parameters, you put them into the workflow and fit it once on the whole training set. This section also covers three ways to make grid search faster: *submodels*, *parallel workers*, and *racing*.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that selects the numerically best configuration from `mlp_reg_tune` (`best_reg`) alongside a manually constructed simpler 1-unit tibble (`hidden_units = 1`, `penalty = 1`, `epochs = 40`, `num_comp = 10`, functionally equivalent to penalized logistic regression on the 10 PCA scores). Finalize `mlp_wflow` with each parameter tibble, fit each finalized workflow on `cells_train` with random seed `1310`, and compute test-set ROC AUC on the `1,619` held-out cells in `cells_test`. Render.
+Start a new chunk that finalizes `mlp_wflow` twice, once with the best candidate in `mlp_reg_tune` and once with a simpler 1-unit network (penalty 1, 40 epochs, 10 components). Fit each on `cells_train` with seed 1310, and compute their ROC AUC on `cells_test`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -693,7 +722,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finalizing-workflows-and-efficient-search-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that selects the numerically best configuration from mlp_reg_tune (best_reg) alongside a manually constructed simpler 1-unit tibble (hidden_units = 1, penalty = 1, epochs = 40, num_comp = 10, functionally equivalent to penalized logistic regression on the 10 PCA scores). Finalize mlp_wflow with each parameter tibble, fit each finalized workflow on cells_train with random seed 1310, and compute test-set ROC AUC on the 1,619 held-out cells in cells_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that finalizes mlp_wflow twice, once with the best candidate in mlp_reg_tune and once with a simpler 1-unit network (penalty 1, 40 epochs, 10 components). Fit each on cells_train with seed 1310, and compute their ROC AUC on cells_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -724,11 +753,11 @@ bind_rows(
 
 ###
 
-`finalize_workflow()` replaces every `tune()` placeholder in both the recipe and the model specification, and fitting on `cells_train` yields `0.866` test-set ROC AUC for the 5-unit network (closely matching its `0.861` cross-validation estimate) versus `0.846` for the single-unit model. Note that **[usemodels](https://usemodels.tidymodels.org/)** can scaffold boilerplate recipe, specification, and `tune_grid()` templates automatically from a formula and training data frame.
+The best network scores 0.866 on the test set, close to its cross-validation estimate of 0.861. The simpler network gives up only a little, at 0.846.
 
 ### Exercise 2
 
-Demonstrate **tune**'s automatic *submodel optimization trick* using regularized logistic regression (**glmnet** engine) on `pca_train`. Replace the code in that chunk so that it builds a workflow modeling `class ~ .` with `penalty` and `mixture` marked for tuning, evaluates a 150-point regular grid crossing `50` log-spaced `penalty` values from `10^-4` to `10^0` with `mixture` in `0`, `0.5`, and `1` across `pca_folds` (random seed `1307`), and displays the top 5 configurations without `.estimator`. Render.
+Replace the code so that it tunes a **glmnet** logistic regression on `pca_folds` with seed 1307, crossing 50 `penalty` values from 10^-4 to 1 with `mixture` values of 0, 0.5, and 1. Show the top 5 candidates. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -736,7 +765,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finalizing-workflows-and-efficient-search-2
 #| echo: false
 learnr2::question(
-  "Demonstrate tune's automatic submodel optimization trick using regularized logistic regression (glmnet engine) on pca_train. Replace the code in that chunk so that it builds a workflow modeling class ~ . with penalty and mixture marked for tuning, evaluates a 150-point regular grid crossing 50 log-spaced penalty values from 10^-4 to 10^0 with mixture in 0, 0.5, and 1 across pca_folds (random seed 1307), and displays the top 5 configurations without .estimator. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it tunes a glmnet logistic regression on pca_folds with seed 1307, crossing 50 penalty values from 10^-4 to 1 with mixture values of 0, 0.5, and 1. Show the top 5 candidates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -770,11 +799,11 @@ show_best(glmnet_tune, metric = "roc_auc", n = 5) |>
 
 ###
 
-Although `150` candidates across `5` folds represent `750` model evaluations, **tune** fits just `3` `mixture` paths per fold (`15` fits total) and predicts all `50` `penalty` values simultaneously from each fitted path, reaching `0.850` ROC AUC (`SE = 0.0167`) at `penalty = 0.0596` and `mixture = 1`. The same submodel optimization applies automatically to boosted tree counts (`trees`), partial least squares components (`num_comp`), and MARS spline terms (`num_terms`), often making regular grids *faster* than irregular ones for those models!
+The grid has 150 candidates, but **tune** fits only one model for each `mixture` value in each fold and predicts all 50 penalties from it. This *submodel trick* also works for boosted trees and MARS models.
 
 ### Exercise 3
 
-Compare Chapter 13's two parallel worker delegation schemes—`parallel_over = "resamples"` (outer loop only) versus `parallel_over = "everything"` (flattened loop across resamples and candidate models)—for `V = 5` folds, `M = 10` candidate models (`1.00` second per fit), and `W = 10` CPU workers under `"Light (0.05s)"` and `"Expensive (2.00s)"` recipe preprocessing. Replace the code in that chunk so that it computes total `preproc_runs`, `active_workers`, `serial_sec`, `parallel_sec`, and `speedup` (`serial_sec / parallel_sec`) for all four combinations. Render.
+Replace the code with a table that compares two ways to split tuning across parallel workers, `"resamples"` and `"everything"`. Assume 5 folds, 10 workers, and 10 candidate models that take 1 second each, with light (0.05 seconds) or expensive (2 seconds) preprocessing. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -782,7 +811,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finalizing-workflows-and-efficient-search-3
 #| echo: false
 learnr2::question(
-  "Compare Chapter 13's two parallel worker delegation schemes—parallel_over = \"resamples\" (outer loop only) versus parallel_over = \"everything\" (flattened loop across resamples and candidate models)—for V = 5 folds, M = 10 candidate models (1.00 second per fit), and W = 10 CPU workers under \"Light (0.05s)\" and \"Expensive (2.00s)\" recipe preprocessing. Replace the code in that chunk so that it computes total preproc_runs, active_workers, serial_sec, parallel_sec, and speedup (serial_sec / parallel_sec) for all four combinations. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with a table that compares two ways to split tuning across parallel workers, \"resamples\" and \"everything\". Assume 5 folds, 10 workers, and 10 candidate models that take 1 second each, with light (0.05 seconds) or expensive (2 seconds) preprocessing. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -818,11 +847,11 @@ crossing(
 
 ###
 
-With light preprocessing, `"everything"` engages all `10` workers (`5.25s`, `9.57x` speedup) whereas `"resamples"` caps out at `5` workers (`10.0s`, `5.00x` speedup)—which is why `"everything"` is ideal for single validation sets (`V = 1`). When preprocessing is expensive (`2.00s`), `"everything"` repeats the recipe `50` times instead of `5`, making `10` workers slower (`15.0s`, `4.00x` speedup) than `"resamples"` on just `5` workers (`12.0s`, `5.00x` speedup).
+With light preprocessing, `"everything"` keeps all 10 workers busy and wins. With expensive preprocessing, it repeats the recipe 50 times instead of 5, so `"resamples"` is faster.
 
 ### Exercise 4
 
-Parallel worker processes often lack access to variables stored in your interactive global environment. Replace the code in that chunk so that it defines `coef_penalty <- 0.1` and `ch_2_vars` (the column names of `cells_clean` containing `"ch_2"`), builds one **glmnet** linear regression specification referencing `coef_penalty` directly and a second splicing the value in with **[rlang](https://rlang.r-lib.org/)**'s `!!` operator (alongside a spatial-sign recipe step splicing `!!!ch_2_vars`), and prints a two-row tibble comparing the captured `expr_text`, `env_label`, and `ch_2_count`. Render.
+Replace the code so that it builds two **glmnet** linear regressions: one that refers to a variable `coef_penalty`, set to 0.1, and one that splices the value in with **[rlang](https://rlang.r-lib.org/)**. Show which environment each one captures. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -830,7 +859,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finalizing-workflows-and-efficient-search-4
 #| echo: false
 learnr2::question(
-  "Parallel worker processes often lack access to variables stored in your interactive global environment. Replace the code in that chunk so that it defines coef_penalty <- 0.1 and ch_2_vars (the column names of cells_clean containing \"ch_2\"), builds one glmnet linear regression specification referencing coef_penalty directly and a second splicing the value in with rlang's !! operator (alongside a spatial-sign recipe step splicing !!!ch_2_vars), and prints a two-row tibble comparing the captured expr_text, env_label, and ch_2_count. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it builds two glmnet linear regressions: one that refers to a variable coef_penalty, set to 0.1, and one that splices the value in with rlang. Show which environment each one captures. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -864,11 +893,11 @@ tibble(
 
 ###
 
-Without splicing, **parsnip** stores `coef_penalty` as a quosure tied to `env_label = "global"`, which fails if remote parallel workers start with clean environments. Splicing a scalar with `!!` embeds literal `0.1` inside an `"empty"` environment quosure, and splicing a character vector with `!!!` embeds the `2` channel-2 column names directly into the recipe step.
+The first model stores only a reference to `coef_penalty` in the global environment, which a parallel worker that starts fresh cannot see. Splicing puts the value 0.1 itself into the model, so any worker can use it.
 
 ### Exercise 5
 
-Models like neural networks cannot exploit submodel predictions, making them prime candidates for *ANOVA racing* in **finetune**, which eliminates statistically inferior configurations mid-resampling like a clinical-trial futility analysis. Run ANOVA racing (`mlp_race`) on `mlp_pca_wflow` across `pca_folds` using `sfd_grid`, `roc_res`, a 2-resample `burn_in` control setting, and random seed `1306`, then print all surviving top configurations without `.estimator`. Render.
+Replace the code so that it runs ANOVA racing with **finetune** on `mlp_pca_wflow`, using `pca_folds`, `sfd_grid`, a burn-in of 2 resamples, and seed 1306. Save the result as `mlp_race`, and show the candidates that survive. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -876,7 +905,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finalizing-workflows-and-efficient-search-5
 #| echo: false
 learnr2::question(
-  "Models like neural networks cannot exploit submodel predictions, making them prime candidates for ANOVA racing in finetune, which eliminates statistically inferior configurations mid-resampling like a clinical-trial futility analysis. Run ANOVA racing (mlp_race) on mlp_pca_wflow across pca_folds using sfd_grid, roc_res, a 2-resample burn_in control setting, and random seed 1306, then print all surviving top configurations without .estimator. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it runs ANOVA racing with finetune on mlp_pca_wflow, using pca_folds, sfd_grid, a burn-in of 2 resamples, and seed 1306. Save the result as mlp_race, and show the candidates that survive. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -902,11 +931,11 @@ show_best(mlp_race, metric = "roc_auc", n = 8) |>
 
 ###
 
-Even though we requested up to `8` rows, `show_best()` returns only `4` surviving configurations (led by `hidden_units = 5`, `penalty = 1`, `epochs = 74` at `mean = 0.861` and `hidden_units = 1`, `penalty = 0.0373`, `epochs = 62` at `mean = 0.857`) because the other `4` candidates had one-sided 95% ROC AUC loss intervals excluding zero and were eliminated before fold 5!
+*Racing* fits every candidate on the first few resamples, then drops any candidate that is clearly worse than the best. Only 4 of the 8 candidates survived to the last fold.
 
 ### Exercise 6
 
-Quantify the computational savings of `mlp_race` by unnesting its `.metrics` column (which retains fold-level evaluations for both surviving and eliminated candidates). Replace the code in that chunk so that it summarizes `total_candidates`, `survived_all_5`, `eliminated_early`, `race_fits` (actual model fits run), `full_grid_fits` (`8 * 5`), `fits_saved`, and `pct_saved`. Render.
+Replace the code so that it counts how many model fits `mlp_race` ran, compared with the 40 fits that a full search of 8 candidates over 5 folds needs. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -914,7 +943,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finalizing-workflows-and-efficient-search-6
 #| echo: false
 learnr2::question(
-  "Quantify the computational savings of mlp_race by unnesting its .metrics column (which retains fold-level evaluations for both surviving and eliminated candidates). Replace the code in that chunk so that it summarizes total_candidates, survived_all_5, eliminated_early, race_fits (actual model fits run), full_grid_fits (8 * 5), fits_saved, and pct_saved. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it counts how many model fits mlp_race ran, compared with the 40 fits that a full search of 8 candidates over 5 folds needs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -942,11 +971,11 @@ mlp_race |>
 
 ###
 
-Even on a compact 8-candidate, 5-fold design (`40` full fits), ANOVA racing executed `33` fits (`17.5%` fewer) by retiring half of the candidate pool early, and on larger 20-candidate, 10-fold searches those savings routinely exceed 50–70%.
+Racing ran 33 fits instead of 40, a saving of 17.5%. On larger searches, with more candidates and more folds, the savings are usually much bigger.
 
 ### Exercise 7
 
-Inspect the fold-by-fold elimination schedule of `mlp_race`. Replace the code in that chunk so that it unnests `.metrics` from `mlp_race` and summarizes `active_candidates`, `mean_auc`, and `best_auc` for each evaluation stage ordered by `.order` (`1` through `5`) alongside the resample `id`. Render.
+Replace the code so that it shows, for each stage of the race, the resample used, how many candidates were still running, and their mean and best ROC AUC. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -954,7 +983,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finalizing-workflows-and-efficient-search-7
 #| echo: false
 learnr2::question(
-  "Inspect the fold-by-fold elimination schedule of mlp_race. Replace the code in that chunk so that it unnests .metrics from mlp_race and summarizes active_candidates, mean_auc, and best_auc for each evaluation stage ordered by .order (1 through 5) alongside the resample id. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it shows, for each stage of the race, the resample used, how many candidates were still running, and their mean and best ROC AUC. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -979,19 +1008,44 @@ mlp_race |>
 
 ###
 
-During the 2-resample burn-in (`Fold4` and `Fold2`), all `8` candidates are fit so the mixed-effects ANOVA model can estimate fold-to-fold variance. Interim testing then trims the active pool from `8` down to `7` at stage `3`, `6` at stage `4`, and `4` finalists at stage `5`.
+During the *burn-in* on the first 2 resamples, all 8 candidates are fit, so the ANOVA model can estimate how much results vary from fold to fold. After that, the pool shrinks at each stage until 4 finalists remain.
 
 ### Exercise 8
 
-Verify that interim elimination did not discard any of the top full-grid configurations! Join the exhaustive 5-fold metrics already computed in `mlp_sfd_tune` (`mean_full`, `se_full`, and `rank_full` where `1` = best) with the number of folds `n_folds` each `.config` survived in `mlp_race`, and print all 8 rows sorted by `rank_full`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what does racing do?
 
 ```{r}
 #| label: finalizing-workflows-and-efficient-search-8
 #| echo: false
 learnr2::question(
-  "Verify that interim elimination did not discard any of the top full-grid configurations! Join the exhaustive 5-fold metrics already computed in mlp_sfd_tune (mean_full, se_full, and rank_full where 1 = best) with the number of folds n_folds each .config survived in mlp_race, and print all 8 rows sorted by rank_full. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what does racing do?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Racing fits every candidate on the first few resamples, the burn-in. After that, it drops any candidate that is clearly worse than the best, so the remaining folds are spent only on the close contenders.
+
+###
+
+Racing borrows the idea of a *futility analysis* from clinical trials, which stops a trial early once the treatment clearly cannot win.
+
+### Exercise 9
+
+Replace the code with a table of all 8 candidates in `mlp_sfd_tune`, ranked by their full 5-fold ROC AUC, alongside the number of folds each one lasted in `mlp_race`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: finalizing-workflows-and-efficient-search-9
+#| echo: false
+learnr2::question(
+  "Replace the code with a table of all 8 candidates in mlp_sfd_tune, ranked by their full 5-fold ROC AUC, alongside the number of folds each one lasted in mlp_race. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1000,7 +1054,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finalizing-workflows-and-efficient-search-8-answer
+#| label: finalizing-workflows-and-efficient-search-9-answer
 #| echo: true
 race_counts <- mlp_race |>
   select(.metrics) |>
@@ -1016,19 +1070,19 @@ collect_metrics(mlp_sfd_tune) |>
 
 ###
 
-ANOVA racing retained all three of the top exhaustive-grid configurations (`rank_full` `1`, `2`, and `3`, with `mean_full` `0.864`, `0.858`, and `0.836`) for all `5` folds, while eliminating the weakest 6-unit under-regularized configuration (`rank_full = 8`, `mean_full = 0.766`) after stage `3`.
+Racing kept the three best candidates of the full search all the way to the end. It dropped the weakest, at 0.766, after three folds.
 
-### Exercise 9
+### Exercise 10
 
-Finalize `mlp_pca_wflow` with the winning configuration from `mlp_race`, fit the finalized workflow on `pca_train` with random seed `1311`, and evaluate test-set ROC AUC, accuracy, sensitivity, and specificity on the `1,619` held-out cells in `pca_test`. Render.
+Replace the code so that it finalizes `mlp_pca_wflow` with the best candidate from `mlp_race`, fits it on `pca_train` with seed 1311, and measures its ROC AUC, accuracy, sensitivity, and specificity on `pca_test`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: finalizing-workflows-and-efficient-search-9
+#| label: finalizing-workflows-and-efficient-search-10
 #| echo: false
 learnr2::question(
-  "Finalize mlp_pca_wflow with the winning configuration from mlp_race, fit the finalized workflow on pca_train with random seed 1311, and evaluate test-set ROC AUC, accuracy, sensitivity, and specificity on the 1,619 held-out cells in pca_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it finalizes mlp_pca_wflow with the best candidate from mlp_race, fits it on pca_train with seed 1311, and measures its ROC AUC, accuracy, sensitivity, and specificity on pca_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1037,7 +1091,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finalizing-workflows-and-efficient-search-9-answer
+#| label: finalizing-workflows-and-efficient-search-10-answer
 #| echo: true
 race_best <- select_best(mlp_race, metric = "roc_auc")
 
@@ -1057,42 +1111,11 @@ bind_rows(
 
 ###
 
-On the `1,619` untouched test cells, the race-selected 5-unit penalized neural network achieves `0.866` ROC AUC, `79.4%` overall accuracy, `83.9%` sensitivity on poorly segmented cells (`"PS"`), and `71.4%` specificity on well segmented cells (`"WS"`).
-
-### Exercise 10
-
-Plot the fold-by-fold candidate trajectories of `mlp_race` using **finetune**'s built-in racing trajectory plot function to visualize how poorly performing configurations terminate early across the 5 resamples. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: finalizing-workflows-and-efficient-search-10
-#| echo: false
-learnr2::question(
-  "Plot the fold-by-fold candidate trajectories of mlp_race using finetune's built-in racing trajectory plot function to visualize how poorly performing configurations terminate early across the 5 resamples. Render. Take a screenshot of the plot in your rendered page and paste it below.",
-  type = "reflection",
-  allow_image = TRUE,
-  allow_text = FALSE,
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: finalizing-workflows-and-efficient-search-10-answer
-#| echo: true
-#| fig-alt: "Line chart produced by plot_race showing resampled ROC AUC trajectories across 1 to 5 resamples for 8 MLP parameter configurations. All 8 trajectories extend through stage 2 during burn-in, after which four weaker trajectories below 0.83 terminate at stages 2, 3, and 4 while the four stronger contenders continue to stage 5."
-plot_race(mlp_race)
-```
-
-###
-
-`plot_race()` makes the futility cutoff immediately visible: weaker configurations terminate after stage `2`, `3`, or `4`, concentrating later cross-validation folds on the closely matched contenders.
+On the 1,619 test cells, the network correctly flags 83.9% of the poorly segmented cells but only 71.4% of the well-segmented ones. Sensitivity and specificity show this split, which a single accuracy number hides.
 
 ### Exercise 11
 
-Build a publication-quality dot-and-interval plot comparing exhaustive 5-fold ROC AUC (`mean_full ± se_full` on the x-axis) across all 8 space-filling candidate configurations ordered from best to worst on the y-axis, coloring candidates by racing outcome (`"Retained All 5 Folds"` vs. `"Eliminated Early (2–4 Folds)"`) and labeling each point with the number of folds evaluated (`"5f"`, `"4f"`, `"3f"`, `"2f"`). Add a clear title, a subtitle stating that ANOVA racing retained all top 3 models while eliminating weaker configurations early, readable axis and legend labels, a source caption, and a minimal theme. Render.
+Replace the code with the built-in **finetune** plot of `mlp_race`, which shows each candidate's ROC AUC across the resamples of the race. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1100,7 +1123,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: finalizing-workflows-and-efficient-search-11
 #| echo: false
 learnr2::question(
-  "Build a publication-quality dot-and-interval plot comparing exhaustive 5-fold ROC AUC (mean_full +- se_full on the x-axis) across all 8 space-filling candidate configurations ordered from best to worst on the y-axis, coloring candidates by racing outcome (\"Retained All 5 Folds\" vs. \"Eliminated Early (2–4 Folds)\") and labeling each point with the number of folds evaluated (\"5f\", \"4f\", \"3f\", \"2f\"). Add a clear title, a subtitle stating that ANOVA racing retained all top 3 models while eliminating weaker configurations early, readable axis and legend labels, a source caption, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with the built-in finetune plot of mlp_race, which shows each candidate's ROC AUC across the resamples of the race. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1112,6 +1135,37 @@ learnr2::question(
 
 ```{r}
 #| label: finalizing-workflows-and-efficient-search-11-answer
+#| echo: true
+#| fig-alt: "Line chart produced by plot_race showing resampled ROC AUC trajectories across 1 to 5 resamples for 8 MLP parameter configurations. All 8 trajectories extend through stage 2 during burn-in, after which four weaker trajectories below 0.83 terminate at stages 2, 3, and 4 while the four stronger contenders continue to stage 5."
+plot_race(mlp_race)
+```
+
+###
+
+Each line is one candidate. The weaker lines stop after stage 2, 3, or 4, so the later folds go only to the close contenders.
+
+### Exercise 12
+
+Replace the code with a plot of each candidate's full 5-fold ROC AUC with error bars, colored by whether racing kept it and labeled with its number of folds. Add a title, a subtitle stating the takeaway, a caption, and a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: finalizing-workflows-and-efficient-search-12
+#| echo: false
+learnr2::question(
+  "Replace the code with a plot of each candidate's full 5-fold ROC AUC with error bars, colored by whether racing kept it and labeled with its number of folds. Add a title, a subtitle stating the takeaway, a caption, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: finalizing-workflows-and-efficient-search-12-answer
 #| echo: true
 #| fig-alt: "Horizontal dot-and-error-bar chart ranking all 8 space-filling neural network candidates by exhaustive 5-fold cross-validated ROC AUC from 0.766 at the bottom to 0.864 at the top, colored by ANOVA racing fate and annotated with folds evaluated. All top three candidates (0.864, 0.858, and 0.836) were retained for all 5 folds, while lower-performing candidates were retired after 2 to 4 folds."
 collect_metrics(mlp_sfd_tune) |>
@@ -1148,13 +1202,38 @@ collect_metrics(mlp_sfd_tune) |>
 
 ###
 
-Notice how every configuration above `0.835` completed all `5f`, whereas weak under-regularized networks like `u=6, pen=7e-08, ep=85` (`0.766`) stopped after `3f` without risking loss of the best model.
+Every candidate above 0.835 lasted all five folds, so racing saved time without losing the best model.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: finalizing-workflows-and-efficient-search-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic ranks the 8 candidate networks by their full 5-fold ROC AUC, from 0.766 at the bottom to 0.864 at the top. The three best candidates lasted all 5 folds of the race, while the weaker ones were dropped after 2 to 4 folds.
+
+###
+
+Racing suits models like neural networks, which cannot use the submodel trick. Each of their candidates must be fit separately, so every fit that racing skips saves real time.
 
 ## Summary
 
-This tutorial covered [Chapter 13: Grid Search](https://www.tmwr.org/grid-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to construct regular factorial and space-filling hyperparameter grids with **dials**, evaluate candidate workflows across cross-validation resamples with `tune_grid()`, finalize workflows with `finalize_workflow()` for test-set evaluation, and accelerate tuning via submodel predictions, quosure splicing (`!!` and `!!!`) for parallel workers, and ANOVA racing (`tune_race_anova()`).
+This tutorial covered [Chapter 13: Grid Search](https://www.tmwr.org/grid-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You built regular and space-filling grids, evaluated them across resamples, finalized workflows for the test set, and made the search faster with submodels, parallel workers, and racing.
 
-For deeper mathematical background on Latin hypercube and maximum entropy designs, see Santner, Williams, and Notz's [*The Design and Analysis of Computer Experiments*](https://doi.org/10.1007/978-1-4939-8847-1). For the repeated-measures futility testing behind racing methods, read Max Kuhn's "[Futility Analysis in the Cross-Validation of Machine Learning Models](https://arxiv.org/abs/1405.6974)" and explore the [**finetune** package documentation](https://finetune.tidymodels.org/).
+For more on space-filling designs, see Santner, Williams, and Notz's [*The Design and Analysis of Computer Experiments*](https://doi.org/10.1007/978-1-4939-8847-1). For the futility testing behind racing, read Max Kuhn's "[Futility Analysis in the Cross-Validation of Machine Learning Models](https://arxiv.org/abs/1405.6974)" and the [**finetune** documentation](https://finetune.tidymodels.org/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1180,7 +1259,7 @@ Your answer should look like `https://github.com/your-github-username/grid-searc
 
 ###
 
-Regular grids excel when you have two or three parameters and want unconfounded performance profiles (or submodel speedups), whereas space-filling grids cover higher-dimensional hyperparameter spaces without factorial explosion.
+Regular grids work well for two or three parameters and for models that use the submodel trick. Space-filling grids cover many parameters without the number of candidates exploding.
 
 ### Exercise 2
 
@@ -1208,7 +1287,7 @@ Your answer should look like `https://your-github-username.github.io/grid-search
 
 ###
 
-Grid search specifies every candidate parameter combination *a priori*, setting the stage for iterative search methods—such as Bayesian optimization and simulated annealing—that use past resampling results to propose where to sample next.
+Grid search fixes every candidate before seeing any results. *Iterative search* methods, such as Bayesian optimization, instead use past results to choose the next candidate.
 
 ## Your Answers
 

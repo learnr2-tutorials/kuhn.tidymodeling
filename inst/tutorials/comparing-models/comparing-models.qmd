@@ -35,7 +35,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 11: Comparing Models with Resampling](https://www.tmwr.org/compare.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to evaluate multiple preprocessing recipes and model specifications together with workflow sets, account for within-resample correlation across cross-validation folds, and formally compare models using paired hypothesis tests, random-intercept mixed models, Bayesian posterior contrasts, and Regions of Practical Equivalence (ROPE).
+This tutorial covers [Chapter 11: Comparing Models with Resampling](https://www.tmwr.org/compare.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will compare four models fit on the same cross-validation folds, first by seeing how their results move together, then with formal tests and Bayesian estimates. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -73,11 +73,11 @@ analysis_files
 
 ###
 
-Once we create two or more models, model comparisons can be *within-model*—evaluating the same algorithm under different feature sets or preprocessing steps—or *between-model*, such as contrasting linear regression with a random forest across shared cross-validation folds.
+A *within-model* comparison tries one algorithm with different features or preprocessing. A *between-model* comparison pits different algorithms against each other, such as linear regression and a random forest.
 
 ### Exercise 2
 
-Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[workflowsets](https://workflowsets.tidymodels.org/)**, **[corrr](https://corrr.tidymodels.org/)**, **[ranger](https://imbs-hl.github.io/ranger/)**, **[lme4](https://github.com/lme4/lme4/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[tidymodels](https://www.tidymodels.org/)**, **[workflowsets](https://workflowsets.tidymodels.org/)**, **[corrr](https://corrr.tidymodels.org/)**, **[ranger](https://imbs-hl.github.io/ranger/)**, **[lme4](https://github.com/lme4/lme4/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false`. Add `execute: echo: false` to the YAML header. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -85,7 +85,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: introduction-2
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, workflowsets, corrr, ranger, lme4, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk to analysis.qmd that loads tidyverse, tidymodels, workflowsets, corrr, ranger, lme4, and scales, with #| message: false. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -106,15 +106,15 @@ library(scales)
 
 ###
 
-Loading **tidymodels** attaches **[modeldata](https://modeldata.tidymodels.org/)**, **[broom](https://broom.tidymodels.org/)**, **[rsample](https://rsample.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, and **[yardstick](https://yardstick.tidymodels.org/)**, while **workflowsets**, **corrr**, and **lme4** let us bundle candidate workflows, inspect fold-to-fold metric correlations, and fit random-intercept comparison models. For full Markov chain Monte Carlo Bayesian estimation when a Stan toolchain is available, the **[tidyposterior](https://tidyposterior.tidymodels.org/)** and **[rstanarm](https://mc-stan.org/rstanarm/)** packages extend the exact same random-intercept structure.
+The book fits its Bayesian model with **[tidyposterior](https://tidyposterior.tidymodels.org/)** and **[rstanarm](https://mc-stan.org/rstanarm/)**, which need a Stan toolchain. This tutorial fits the same random-intercept model with **lme4** instead.
 
 ## Workflow sets and within-resample correlation
 
-Evaluating candidate preprocessors and models on the exact same cross-validation splits lets us isolate genuine modeling gains from fold-to-fold noise. In this section, we build a four-model workflow set on the `ames` housing data and measure the strong within-resample correlation that links performance across folds.
+Fitting every model on the same folds lets us separate real gains from fold-to-fold noise. This section builds four models on the `ames` data and measures how closely their results move together.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that converts `Sale_Price` in `ames` to its base-10 logarithm, creates an 80/20 training-and-test split stratified on `Sale_Price` with random seed `502` (`ames_train` and `ames_test`), constructs 5-fold cross-validation resamples `ames_folds` from `ames_train` with random seed `1001`, and prints `ames_folds`. Render.
+Add a chunk that logs `Sale_Price` in `ames`, splits the data 80/20 into `ames_train` and `ames_test`, stratified on `Sale_Price` with seed 502, and makes 5-fold cross-validation folds, `ames_folds`, from `ames_train` with seed 1001. Print `ames_folds`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -122,7 +122,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that converts Sale_Price in ames to its base-10 logarithm, creates an 80/20 training-and-test split stratified on Sale_Price with random seed 502 (ames_train and ames_test), constructs 5-fold cross-validation resamples ames_folds from ames_train with random seed 1001, and prints ames_folds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that logs Sale_Price in ames, splits the data 80/20 into ames_train and ames_test, stratified on Sale_Price with seed 502, and makes 5-fold cross-validation folds, ames_folds, from ames_train with seed 1001. Print ames_folds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -146,13 +146,15 @@ ames_folds <- vfold_cv(ames_train, v = 5)
 ames_folds
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-The stratified 80/20 split assigns `2,342` homes to `ames_train` and holds back `588` homes in `ames_test`, while `ames_folds` partitions those `2,342` training properties into five shared cross-validation folds of `1,873` or `1,874` analysis homes and `468` or `469` assessment homes each.
+The split puts 2,342 homes in `ames_train` and 588 in `ames_test`. Every model in this tutorial is fit on the same five folds, which is what makes a fair comparison possible.
 
 ### Exercise 2
 
-Update that chunk to build three incremental preprocessing recipes on `ames_train` predicting `Sale_Price` from `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, `Latitude`, and `Longitude`: `basic_rec` (taking the base-10 log of `Gr_Liv_Area`, pooling `Neighborhood` levels rarer than `0.01`, and creating dummy variables for all nominal predictors), `interaction_rec` (adding interactions between `Gr_Liv_Area` and the `Bldg_Type_` dummy columns), and `spline_rec` (adding natural splines with `20` degrees of freedom to both `Latitude` and `Longitude`). Combine those three named recipes (`basic`, `interact`, and `splines`) with an ordinary linear regression specification (`lm`) into a non-crossed workflow set `lm_models` and print it. Render.
+Make a workflow set, `lm_models`, that pairs linear regression with the chapter's three recipes: basic, with interactions, and with spatial splines. Each predicts `Sale_Price` from `Neighborhood`, `Gr_Liv_Area`, `Year_Built`, `Bldg_Type`, `Latitude`, and `Longitude`. Print it. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -160,7 +162,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-2
 #| echo: false
 learnr2::question(
-  "Update that chunk to build three incremental preprocessing recipes on ames_train predicting Sale_Price from Neighborhood, Gr_Liv_Area, Year_Built, Bldg_Type, Latitude, and Longitude: basic_rec (taking the base-10 log of Gr_Liv_Area, pooling Neighborhood levels rarer than 0.01, and creating dummy variables for all nominal predictors), interaction_rec (adding interactions between Gr_Liv_Area and the Bldg_Type_ dummy columns), and spline_rec (adding natural splines with 20 degrees of freedom to both Latitude and Longitude). Combine those three named recipes (basic, interact, and splines) with an ordinary linear regression specification (lm) into a non-crossed workflow set lm_models and print it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Make a workflow set, lm_models, that pairs linear regression with the chapter's three recipes: basic, with interactions, and with spatial splines. Each predicts Sale_Price from Neighborhood, Gr_Liv_Area, Year_Built, Bldg_Type, Latitude, and Longitude. Print it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -195,13 +197,15 @@ lm_models <- workflow_set(preproc, list(lm = linear_reg()), cross = FALSE)
 lm_models
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-`lm_models` organizes the three nested feature-engineering hypotheses (`basic_lm`, `interact_lm`, and `splines_lm`) into a single 3-row workflow set whose `option` and `result` list-columns start empty until resampling is mapped across them.
+Each recipe adds to the one before it, so the set tests whether interactions, and then splines, improve the model. The `result` column stays empty until the workflows are resampled.
 
 ### Exercise 3
 
-Update that chunk so that it resamples every workflow in `lm_models` across `ames_folds` with random seed `1101` (using resampling control settings that save the workflow objects) and displays the summarized root mean squared error (`rmse`) rows from `lm_models`. Render.
+Resample every workflow in `lm_models` on `ames_folds` with seed 1101, saving the workflows, and show the RMSE of each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -209,7 +213,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-3
 #| echo: false
 learnr2::question(
-  "Update that chunk so that it resamples every workflow in lm_models across ames_folds with random seed 1101 (using resampling control settings that save the workflow objects) and displays the summarized root mean squared error (rmse) rows from lm_models. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Resample every workflow in lm_models on ames_folds with seed 1101, saving the workflows, and show the RMSE of each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -231,11 +235,11 @@ collect_metrics(lm_models) |>
 
 ###
 
-Adding interactions and spatial splines nudges mean 5-fold log10 `rmse` downward only slightly—from `0.0808` (`std_err = 0.00220`) for `basic_lm` to `0.0804` for `interact_lm` and `0.0791` (`std_err = 0.00270`) for `splines_lm`—raising the question of whether these modest gains exceed experimental noise.
+The RMSE falls only slightly, from 0.0808 for `basic_lm` to 0.0791 for `splines_lm`. A gain that small may be nothing more than noise from the folds.
 
 ### Exercise 4
 
-Update that chunk to fit a `250`-tree **ranger** regression random forest workflow (single-thread execution, saving the workflow) on the same six predictors across `ames_folds` with random seed `1002`, convert the resampled random forest (`random_forest`) into a workflow set and bind it with `lm_models` to create `four_models`, and display the summarized R-squared (`rsq`) metrics sorted from highest `mean` to lowest. Render.
+Add a random forest with 250 trees on the same six predictors, resampled on `ames_folds` with seed 1002. Combine it with `lm_models` into a workflow set, `four_models`, and show each model's R-squared from highest to lowest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -243,7 +247,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-4
 #| echo: false
 learnr2::question(
-  "Update that chunk to fit a 250-tree ranger regression random forest workflow (single-thread execution, saving the workflow) on the same six predictors across ames_folds with random seed 1002, convert the resampled random forest (random_forest) into a workflow set and bind it with lm_models to create four_models, and display the summarized R-squared (rsq) metrics sorted from highest mean to lowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a random forest with 250 trees on the same six predictors, resampled on ames_folds with seed 1002. Combine it with lm_models into a workflow set, four_models, and show each model's R-squared from highest to lowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -277,11 +281,11 @@ collect_metrics(four_models) |>
 
 ###
 
-Across the 5 cross-validation folds, `random_forest` leads clearly with mean $R^2 = 0.825$ (`std_err = 0.00892`), ahead of `splines_lm` (`0.798`), `interact_lm` (`0.792`), and `basic_lm` (`0.790`). Saving the workflow during resampling allows standalone results like `rf_res` to join `lm_models` seamlessly in a unified workflow set.
+The random forest leads with an R-squared of 0.825, ahead of 0.798 for `splines_lm`. Saving the workflows during resampling is what lets a separate result like the forest join the workflow set.
 
 ### Exercise 5
 
-Replace the summary table at the end of that chunk with a confidence-interval plot of the `rsq` metric for `four_models` (matching Figure 11.1 of the chapter), adding workflow ID text labels nudged right by `0.15` and up by `0.008` and hiding the legend. Render.
+Replace the table with a plot of each model's R-squared and its confidence interval, with each point labeled by its workflow name, as in Figure 11.1 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -289,7 +293,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: workflow-sets-and-within-resample-correlation-5
 #| echo: false
 learnr2::question(
-  "Replace the summary table at the end of that chunk with a confidence-interval plot of the rsq metric for four_models (matching Figure 11.1 of the chapter), adding workflow ID text labels nudged right by 0.15 and up by 0.008 and hiding the legend. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a plot of each model's R-squared and its confidence interval, with each point labeled by its workflow name, as in Figure 11.1 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -311,11 +315,11 @@ autoplot(four_models, metric = "rsq") +
 
 ###
 
-Notice how wide and overlapping the marginal confidence intervals appear for `splines_lm`, `interact_lm`, and `basic_lm`: those error bars reflect fold-to-fold variation in each model separately rather than how consistently one model beats another on the *same* fold.
+The intervals for the three linear models overlap heavily. But each interval reflects one model's variation across folds, not how consistently one model beats another on the same fold.
 
 ### Exercise 6
 
-Replace the plot at the end of that chunk so that it collects the un-summarized fold-level R-squared estimates (`rsq_indiv_estimates`) from `four_models`, reshapes them into a 5-row wide tibble `rsq_wider` with `id` and one column per workflow, and prints `rsq_wider`. Render.
+Replace the plot with a table of each fold's R-squared, one row per fold and one column per model. Keep the fold-level estimates as `rsq_indiv_estimates` and the table as `rsq_wider`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -323,7 +327,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-6
 #| echo: false
 learnr2::question(
-  "Replace the plot at the end of that chunk so that it collects the un-summarized fold-level R-squared estimates (rsq_indiv_estimates) from four_models, reshapes them into a 5-row wide tibble rsq_wider with id and one column per workflow, and prints rsq_wider. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the plot with a table of each fold's R-squared, one row per fold and one column per model. Keep the fold-level estimates as rsq_indiv_estimates and the table as rsq_wider. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -346,11 +350,11 @@ rsq_wider
 
 ###
 
-Inspecting `rsq_wider` reveals a strong *resample-to-resample* component of variation: on `Fold2`, models achieve some of their highest $R^2$ values (`0.852` for `random_forest` and `0.799` to `0.816` for the linear models), whereas on `Fold4` every model drops together (`0.799` for `random_forest` and `0.758` to `0.761` for the linear models).
+Every model does well on `Fold2` and poorly on `Fold4`. This *resample-to-resample* effect means that a fold that is hard for one model is hard for all of them.
 
 ### Exercise 7
 
-Update the end of that chunk to compute the pairwise correlation matrix of the four model columns in `rsq_wider` (excluding `id`) quietly with **corrr**. Render.
+Show the correlations among the four model columns of `rsq_wider`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -358,7 +362,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-7
 #| echo: false
 learnr2::question(
-  "Update the end of that chunk to compute the pairwise correlation matrix of the four model columns in rsq_wider (excluding id) quietly with corrr. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show the correlations among the four model columns of rsq_wider. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -376,11 +380,11 @@ rsq_wider |>
 
 ###
 
-The within-resample correlations are remarkably high: `0.964` to `0.991` among the three linear workflows (`0.981` between `basic_lm` and `splines_lm`), and `0.683` to `0.829` even between the tree-based `random_forest` and the parametric linear models.
+The correlations run from 0.964 to 0.991 among the three linear models. Even the random forest, a very different kind of model, correlates with them at 0.683 or more.
 
 ### Exercise 8
 
-Update the end of that chunk to run a Pearson correlation test between `basic_lm` and `splines_lm` in `rsq_wider` and display the tidied `estimate`, `statistic`, `p.value`, `conf.low`, and `conf.high`. Render.
+Test whether the correlation between `basic_lm` and `splines_lm` in `rsq_wider` is different from zero. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -388,7 +392,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-8
 #| echo: false
 learnr2::question(
-  "Update the end of that chunk to run a Pearson correlation test between basic_lm and splines_lm in rsq_wider and display the tidied estimate, statistic, p.value, conf.low, and conf.high. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Test whether the correlation between basic_lm and splines_lm in rsq_wider is different from zero. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -407,11 +411,11 @@ rsq_wider |>
 
 ###
 
-With $r = 0.981$ ($t = 8.83$, $p = 0.00306$) and a 95% confidence interval of `(0.738, 0.999)`, the within-resample correlation between `basic_lm` and `splines_lm` is unmistakably real rather than chance noise.
+The correlation of 0.981 has a p-value of 0.00306, so it is not a chance result. Results from the same fold are not independent, and a comparison of models must take that into account.
 
 ### Exercise 9
 
-Recall the variance identity for the difference of two random variables, $\operatorname{Var}[X - Y] = \operatorname{Var}[X] + \operatorname{Var}[Y] - 2\operatorname{Cov}[X, Y]$. Update the end of that chunk so that it summarizes `var_splines`, `var_basic`, `unpaired_var_sum` (`var_splines + var_basic`), `covariance`, `paired_diff_var` (the sample variance of `splines_lm - basic_lm`), and `variance_ratio` (`unpaired_var_sum / paired_diff_var`) across `rsq_wider`. Render.
+Using `rsq_wider`, compare two variances for `splines_lm` and `basic_lm`: the sum of their separate variances, and the variance of their fold-by-fold difference. Also show their covariance and the ratio of the two variances. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -419,7 +423,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: workflow-sets-and-within-resample-correlation-9
 #| echo: false
 learnr2::question(
-  "Recall the variance identity for the difference of two random variables, Var[X - Y] = Var[X] + Var[Y] - 2 Cov[X, Y]. Update the end of that chunk so that it summarizes var_splines, var_basic, unpaired_var_sum (var_splines + var_basic), covariance, paired_diff_var (the sample variance of splines_lm - basic_lm), and variance_ratio (unpaired_var_sum / paired_diff_var) across rsq_wider. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Using rsq_wider, compare two variances for splines_lm and basic_lm: the sum of their separate variances, and the variance of their fold-by-fold difference. Also show their covariance and the ratio of the two variances. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -443,11 +447,11 @@ rsq_wider |>
 
 ###
 
-Subtracting $2\operatorname{Cov}[X, Y] = 2(0.000454) = 0.000907$ shrinks the variance of `splines_lm - basic_lm` from the unpaired sum `0.000956` all the way down to `0.0000491`—a `19.5`-fold variance reduction! Ignoring this positive covariance makes naive two-sample comparisons severely underpowered and biased toward finding no difference between models.
+The variance of a difference subtracts twice the covariance: $\operatorname{Var}[X - Y] = \operatorname{Var}[X] + \operatorname{Var}[Y] - 2\operatorname{Cov}[X, Y]$. Here that shrinks the variance 19.5-fold, so ignoring the correlation would hide real differences between models.
 
 ### Exercise 10
 
-Reproduce Figure 11.2 of the chapter by replacing that summary at the end of the chunk with a line plot of fold-level `.estimate` across `wflow_id` (reordered by `.estimate`) in `rsq_indiv_estimates`, grouping and coloring lines by `id` with `0.5` opacity and `1.25` line width, and hiding the legend. Render.
+Replace the summary with a plot of each fold's R-squared across the four models, one line per fold, with the models ordered by R-squared, as in Figure 11.2 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -455,7 +459,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: workflow-sets-and-within-resample-correlation-10
 #| echo: false
 learnr2::question(
-  "Reproduce Figure 11.2 of the chapter by replacing that summary at the end of the chunk with a line plot of fold-level .estimate across wflow_id (reordered by .estimate) in rsq_indiv_estimates, grouping and coloring lines by id with 0.5 opacity and 1.25 line width, and hiding the legend. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the summary with a plot of each fold's R-squared across the four models, one line per fold, with the models ordered by R-squared, as in Figure 11.2 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -478,11 +482,11 @@ rsq_indiv_estimates |>
 
 ###
 
-If the resample-to-resample effect did not exist, these five fold trajectories would crisscross randomly rather than forming nearly parallel tracks from `basic_lm` up to `random_forest`.
+Without a resample-to-resample effect, these lines would cross at random. Instead they run nearly parallel from `basic_lm` up to `random_forest`.
 
 ### Exercise 11
 
-Polish the within-resample R-squared trajectory plot for publication. Relabel the workflows on the x-axis as `"Basic LM"`, `"Interaction LM"`, `"Splines LM"`, and `"Random Forest"`, plot semi-transparent colored fold trajectories (`0.55` opacity) and points underneath bold black diamonds showing each model's 5-fold mean $R^2$, format the y-axis to two decimal places, hide the fold legend, apply a minimal theme, and add a clear title, subtitle citing the within-resample correlations ($r = 0.68$ to $0.99$), axis labels, and source caption. Render.
+Improve the plot. Give the models readable names, mark each model's mean R-squared, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -490,7 +494,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: workflow-sets-and-within-resample-correlation-11
 #| echo: false
 learnr2::question(
-  "Polish the within-resample R-squared trajectory plot for publication. Relabel the workflows on the x-axis as \"Basic LM\", \"Interaction LM\", \"Splines LM\", and \"Random Forest\", plot semi-transparent colored fold trajectories (0.55 opacity) and points underneath bold black diamonds showing each model's 5-fold mean R-squared, format the y-axis to two decimal places, hide the fold legend, apply a minimal theme, and add a clear title, subtitle citing the within-resample correlations (r = 0.68 to 0.99), axis labels, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Give the models readable names, mark each model's mean R-squared, and add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -542,9 +546,34 @@ rsq_indiv_estimates |>
 
 ###
 
-Displaying individual fold tracks together with model means shows why `Random Forest` (`0.825`) beats `Splines LM` (`0.798`) on every single fold, and why `Splines LM` edges out `Basic LM` (`0.790`) consistently even though overall $R^2$ swings by five percentage points from harder to easier folds.
+The random forest, with a mean of 0.825, beats `Splines LM` on every fold. The R-squared swings by about five percentage points between easy and hard folds, yet the order of the models barely changes.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: workflow-sets-and-within-resample-correlation-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows the R-squared of four models on each of five folds, with diamonds at each model's mean. The fold lines run nearly in parallel, rising from Basic LM to Random Forest, which shows strong within-resample correlation.
+
+###
+
+Metrics from the same fold are paired data, like two measurements on the same person. Any test that compares the models must respect that pairing.
+
+### Exercise 13
 
 Commit and push your work with a clear message such as:
 
@@ -555,7 +584,7 @@ Evaluate Ames workflow set and within-resample R-squared correlation
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: workflow-sets-and-within-resample-correlation-12
+#| label: workflow-sets-and-within-resample-correlation-13
 #| echo: false
 learnr2::question(
   "Commit and push your work with a clear message such as: Evaluate Ames workflow set and within-resample R-squared correlation In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -574,15 +603,15 @@ a1b2c3d Initial commit with analysis.qmd and .gitignore
 
 ###
 
-Before running formal model tests, decide on a domain-specific *practical effect size*—such as requiring at least a $\pm 0.02$ (2 percentage point) shift in $R^2$ to justify extra model complexity—so you never confuse tiny, noisy-free statistical differences with meaningful real-world improvements.
+Before testing models, decide how large a difference must be to matter. This tutorial uses a change of 0.02 in R-squared as that *practical effect size*.
 
 ## Hypothesis testing and Bayesian model comparison
 
-Treating resampled metrics as outcome data $y_{ij}$ for fold $i$ and model $j$ lets us test model differences formally via blocked or paired ANOVA, random-intercept mixed models, and Bayesian posterior distributions with Regions of Practical Equivalence (ROPE).
+Treating each fold's metric as data lets us test model differences formally. This section uses ANOVA, paired tests, a mixed model, and Bayesian estimates.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that reshapes `rsq_indiv_estimates` into the ANOVA design structure of Table 11.1—selecting `rsq` (`.estimate`), `model` (`wflow_id`), binary 0/1 indicator columns `X1` (`interact_lm`), `X2` (`random_forest`), and `X3` (`splines_lm`) relative to reference `basic_lm`, and `id`—sorted by `id` and `model`, displaying the first 8 rows. Render.
+Start a new chunk that arranges `rsq_indiv_estimates` like Table 11.1 of the chapter: the R-squared, the model, 0/1 indicator columns for `interact_lm`, `random_forest`, and `splines_lm`, and the fold `id`. Show the first 8 rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -590,7 +619,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reshapes rsq_indiv_estimates into the ANOVA design structure of Table 11.1—selecting rsq (.estimate), model (wflow_id), binary 0/1 indicator columns X1 (interact_lm), X2 (random_forest), and X3 (splines_lm) relative to reference basic_lm, and id—sorted by id and model, displaying the first 8 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that arranges rsq_indiv_estimates like Table 11.1 of the chapter: the R-squared, the model, 0/1 indicator columns for interact_lm, random_forest, and splines_lm, and the fold id. Show the first 8 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -615,11 +644,11 @@ rsq_indiv_estimates |>
 
 ###
 
-In the linear ANOVA equation $y_{ij} = \beta_0 + \beta_1 x_{i1} + \beta_2 x_{i2} + \beta_3 x_{i3} + \epsilon_{ij}$, $\beta_0$ estimates the mean $R^2$ of alphabetical reference `basic_lm`, while $\beta_1$, $\beta_2$, and $\beta_3$ measure mean $R^2$ shifts for `interact_lm`, `random_forest`, and `splines_lm` relative to `basic_lm`.
+In an ANOVA model of these data, the intercept estimates the mean R-squared of the reference model, `basic_lm`. Each indicator's coefficient measures how far another model's mean is from it.
 
 ### Exercise 2
 
-See directly what happens when an analyst forgets to adjust for the fold block `id`. Replace the code in that chunk so that it fits two linear regressions to `rsq_indiv_estimates`—`"Unblocked ANOVA"` predicting `.estimate` from `wflow_id` alone versus `"Fold-blocked ANOVA"` predicting `.estimate` from `wflow_id` plus `id`—and binds their tidied `wflow_id` slope rows (`analysis`, `term`, `estimate`, `std.error`, `statistic`, and `p.value`). Render.
+Fit two linear models of the fold R-squared on the model: one that ignores the fold, and one that adds the fold `id`. Show the model coefficients from both, one below the other. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -627,7 +656,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-2
 #| echo: false
 learnr2::question(
-  "See directly what happens when an analyst forgets to adjust for the fold block id. Replace the code in that chunk so that it fits two linear regressions to rsq_indiv_estimates—\"Unblocked ANOVA\" predicting .estimate from wflow_id alone versus \"Fold-blocked ANOVA\" predicting .estimate from wflow_id plus id—and binds their tidied wflow_id slope rows (analysis, term, estimate, std.error, statistic, and p.value). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit two linear models of the fold R-squared on the model: one that ignores the fold, and one that adds the fold id. Show the model coefficients from both, one below the other. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -653,11 +682,11 @@ bind_rows(
 
 ###
 
-Point estimates stay identical (`+0.00245`, `+0.0349`, and `+0.00873`), yet accounting for `id` cuts every standard error more than in half from `0.0132` to `0.00507`: `random_forest` sharpens from $p = 0.0178$ in the unblocked model to $p = 1.70 \times 10^{-5}$ once fold-to-fold variance is blocked out.
+The estimates are identical, but adding the fold cuts the standard errors from 0.0132 to 0.00507. Blocking on the fold removes the resample-to-resample noise.
 
 ### Exercise 3
 
-For comparing two models at a time, matching by fold and modeling the within-fold difference $d_i = y_{i,\text{splines}} - y_{i,\text{basic}}$ eliminates the resample-to-resample effect completely. Replace the code in that chunk so that it creates `compare_lm` from `rsq_wider` with `difference = splines_lm - basic_lm`, fits an intercept-only linear model of `difference`, and displays the tidied `estimate`, `std.error`, `statistic`, `p.value`, `conf.low`, and `conf.high` with 95% confidence intervals. Render.
+Make `compare_lm` from `rsq_wider`, with the fold-by-fold difference between `splines_lm` and `basic_lm`. Fit an intercept-only model to that difference and show the estimate with its 95% confidence interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -665,7 +694,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-3
 #| echo: false
 learnr2::question(
-  "For comparing two models at a time, matching by fold and modeling the within-fold difference d_i = y_{i,splines} - y_{i,basic} eliminates the resample-to-resample effect completely. Replace the code in that chunk so that it creates compare_lm from rsq_wider with difference = splines_lm - basic_lm, fits an intercept-only linear model of difference, and displays the tidied estimate, std.error, statistic, p.value, conf.low, and conf.high with 95% confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Make compare_lm from rsq_wider, with the fold-by-fold difference between splines_lm and basic_lm. Fit an intercept-only model to that difference and show the estimate with its 95% confidence interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -686,11 +715,11 @@ lm(difference ~ 1, data = compare_lm) |>
 
 ###
 
-Fitting `difference ~ 1` is algebraically identical to a paired *t*-test: `splines_lm` beats `basic_lm` by `+0.00873` (`+0.87` percentage points of $R^2$, 95% CI `0.0000269` to `0.0174`, $t = 2.79$, $p = 0.0496$), confirming a statistically significant signal that nonetheless falls short of a `0.02` (`2%`) practical effect threshold.
+An intercept-only model of a difference is a paired t-test. `splines_lm` beats `basic_lm` by 0.00873, a statistically significant gain but well below our practical threshold of 0.02.
 
 ### Exercise 4
 
-Replace the code in that chunk so that it evaluates paired *t*-tests across all three upgrades relative to `basic_lm` (`"interact_lm - basic_lm"`, `"splines_lm - basic_lm"`, and `"random_forest - basic_lm"`), displaying `comparison`, `estimate`, `conf.low`, `conf.high`, `p.value`, `stat_sig` (`p.value < 0.05`), and `pract_sig_2pct` (whether the absolute magnitude of `estimate` is at least `0.02`). Render.
+Run paired t-tests of `interact_lm`, `splines_lm`, and `random_forest` against `basic_lm`. For each, show the estimate, its confidence interval, the p-value, and whether the gain is statistically significant and practically significant at 0.02. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -698,7 +727,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it evaluates paired t-tests across all three upgrades relative to basic_lm (\"interact_lm - basic_lm\", \"splines_lm - basic_lm\", and \"random_forest - basic_lm\"), displaying comparison, estimate, conf.low, conf.high, p.value, stat_sig (p.value < 0.05), and pract_sig_2pct (whether the absolute magnitude of estimate is at least 0.02). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Run paired t-tests of interact_lm, splines_lm, and random_forest against basic_lm. For each, show the estimate, its confidence interval, the p-value, and whether the gain is statistically significant and practically significant at 0.02. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -732,11 +761,11 @@ tibble(
 
 ###
 
-The three comparisons span all three possible outcomes: `interact_lm - basic_lm` (`+0.00245`, $p = 0.115$) is neither statistically nor practically significant, `splines_lm - basic_lm` (`+0.00873`, $p = 0.0496$) is statistically significant yet practically small under a 2% bar, and `random_forest - basic_lm` (`+0.0349`, 95% CI `0.0164` to `0.0533`, $p = 0.00630$) is both statistically and practically significant.
+The three comparisons cover every case. The interaction gain is neither significant nor large, the spline gain is significant but small, and the random forest gain of 0.0349 is both.
 
 ### Exercise 5
 
-Rather than treating our five specific folds as fixed constants, Sections 11.3 and 11.4 model resamples as random intercepts $b_i$ drawn from a broader population of possible splits: $y_{ij} = (\beta_0 + b_i) + \beta_1 x_{i1} + \beta_2 x_{i2} + \beta_3 x_{i3} + \epsilon_{ij}$. Replace the code in that chunk so that it fits this random-intercept linear mixed model to `rsq_indiv_estimates` using **lme4** (`.estimate` on `wflow_id` plus a random intercept for `id`) and displays a tibble of the fixed-effect coefficients (`term`, `estimate`, `std_error`, and `t_value`) alongside `sd_fold_intercept` and `sd_residual`. Render.
+Fit a mixed model of the fold R-squared on the model, with a random intercept for each fold. Show the fixed-effect coefficients alongside the standard deviations of the fold intercepts and of the residuals. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -744,7 +773,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-5
 #| echo: false
 learnr2::question(
-  "Rather than treating our five specific folds as fixed constants, Sections 11.3 and 11.4 model resamples as random intercepts b_i drawn from a broader population of possible splits: y_ij = (beta_0 + b_i) + beta_1 x_i1 + beta_2 x_i2 + beta_3 x_i3 + epsilon_ij. Replace the code in that chunk so that it fits this random-intercept linear mixed model to rsq_indiv_estimates using lme4 (.estimate on wflow_id plus a random intercept for id) and displays a tibble of the fixed-effect coefficients (term, estimate, std_error, and t_value) alongside sd_fold_intercept and sd_residual. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit a mixed model of the fold R-squared on the model, with a random intercept for each fold. Show the fixed-effect coefficients alongside the standard deviations of the fold intercepts and of the residuals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -773,11 +802,11 @@ coef(summary(rsq_lmer)) |>
 
 ###
 
-The estimated fold-to-fold random-intercept standard deviation (`sd_fold_intercept = 0.0193`) is more than double the within-fold residual standard deviation (`sd_residual = 0.00802`), explaining mathematically why separating $b_i$ from $\epsilon_{ij}$ sharpens every between-model contrast (`std_error = 0.00507`, $t = 6.88$ for `random_forest` and $t = 1.72$ for `splines_lm`).
+A random intercept treats our five folds as a sample from all possible splits. Its standard deviation, 0.0193, is more than double the residual's 0.00802, so most of the noise comes from the folds.
 
 ### Exercise 6
 
-In a Bayesian hierarchical ANOVA, combining prior distributions on $(\beta_j, b_i, \sigma)$ with the observed fold metrics produces a full *posterior distribution* for each model's true mean $R^2$. Replace the code in that chunk so that it fits the cell-means random-intercept model (`.estimate` on `0 + wflow_id` plus random fold intercept `id`), simulates `4,000` posterior draws `post_wide` and tidy draws `model_post` with random seed `1103` (propagating residual scale uncertainty on the `(4 - 1) * (5 - 1) = 12` within-fold degrees of freedom), and summarizes `mean`, `lower_90` (5th percentile), and `upper_90` (95th percentile) for each model sorted from highest `mean` to lowest. Render.
+Fit the mixed model again without an intercept, so each model gets its own mean. Simulate 4,000 posterior draws of those means with seed 1103, kept wide as `post_wide` and long as `model_post`. Show each model's mean and 90% interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -785,7 +814,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-6
 #| echo: false
 learnr2::question(
-  "In a Bayesian hierarchical ANOVA, combining prior distributions on (beta_j, b_i, sigma) with the observed fold metrics produces a full posterior distribution for each model's true mean R-squared. Replace the code in that chunk so that it fits the cell-means random-intercept model (.estimate on 0 + wflow_id plus random fold intercept id), simulates 4,000 posterior draws post_wide and tidy draws model_post with random seed 1103 (propagating residual scale uncertainty on the (4 - 1) * (5 - 1) = 12 within-fold degrees of freedom), and summarizes mean, lower_90 (5th percentile), and upper_90 (95th percentile) for each model sorted from highest mean to lowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit the mixed model again without an intercept, so each model gets its own mean. Simulate 4,000 posterior draws of those means with seed 1103, kept wide as post_wide and long as model_post. Show each model's mean and 90% interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -826,13 +855,15 @@ model_post |>
   arrange(desc(mean))
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Unlike frequentist confidence intervals that describe long-run repeated-sampling coverage, these Bayesian 90% credible intervals describe parameter uncertainty directly: `random_forest` centers at `0.824` (`0.808` to `0.841`), clearly shifted above `splines_lm` (`0.798`, `0.782` to `0.815`), `interact_lm` (`0.792`), and `basic_lm` (`0.790`).
+A Bayesian credible interval says directly where the true mean R-squared probably lies. The random forest's interval, 0.808 to 0.841, sits clearly above the other three models.
 
 ### Exercise 7
 
-Reproduce Figure 11.3 of the chapter by replacing the summary table at the end of that chunk with single-column faceted histograms (`50` bins, white borders, `"blue"` fill at `0.4` opacity) of `posterior` across the four models in `model_post`, ordered from top to bottom as `basic_lm`, `interact_lm`, `splines_lm`, and `random_forest`. Render.
+Replace the table with a histogram of the posterior draws for each model, stacked in one column from `basic_lm` to `random_forest`, as in Figure 11.3 of the chapter. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -840,7 +871,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: hypothesis-testing-and-bayesian-model-comparison-7
 #| echo: false
 learnr2::question(
-  "Reproduce Figure 11.3 of the chapter by replacing the summary table at the end of that chunk with single-column faceted histograms (50 bins, white borders, \"blue\" fill at 0.4 opacity) of posterior across the four models in model_post, ordered from top to bottom as basic_lm, interact_lm, splines_lm, and random_forest. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a histogram of the posterior draws for each model, stacked in one column from basic_lm to random_forest, as in Figure 11.3 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -865,11 +896,11 @@ model_post |>
 
 ###
 
-Because each marginal posterior still carries uncertainty in the overall baseline intercept $\beta_0$, the histograms for `basic_lm` and `splines_lm` overlap visually—yet subtracting matched draws cancels that shared fold-level baseline uncertainty just as paired differencing did earlier!
+The posteriors of the three linear models overlap heavily, while the random forest sits to the right. The overlap overstates the uncertainty in a comparison, because matched draws share a baseline that cancels when we subtract them.
 
 ### Exercise 8
 
-Compute the posterior distribution of the mean $R^2$ difference between `splines_lm` and `basic_lm` directly from `post_wide`. Replace the plot at the end of that chunk so that it creates `splines_diff` (`difference = splines_lm - basic_lm`) and summarizes `contrast` (`"splines_lm vs. basic_lm"`), `probability` (the proportion of posterior draws greater than `0`), `mean`, and the 90% credible bounds `lower` (`5%`) and `upper` (`95%`). Render.
+Replace the plot with a summary of the posterior difference between `splines_lm` and `basic_lm`, saved as `splines_diff`: the probability that it is above zero, its mean, and its 90% interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -877,7 +908,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-8
 #| echo: false
 learnr2::question(
-  "Compute the posterior distribution of the mean R-squared difference between splines_lm and basic_lm directly from post_wide. Replace the plot at the end of that chunk so that it creates splines_diff (difference = splines_lm - basic_lm) and summarizes contrast (\"splines_lm vs. basic_lm\"), probability (the proportion of posterior draws greater than 0), mean, and the 90% credible bounds lower (5%) and upper (95%). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the plot with a summary of the posterior difference between splines_lm and basic_lm, saved as splines_diff: the probability that it is above zero, its mean, and its 90% interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -906,11 +937,11 @@ splines_diff |>
 
 ###
 
-Fully `94.6%` (`probability = 0.946`) of the posterior contrast mass lies above zero, with posterior mean `+0.00880` and 90% credible interval `(-0.000180, 0.0176)`, providing strong probabilistic evidence that adding interaction and spatial spline terms lifts $R^2$.
+The posterior probability that `splines_lm` beats `basic_lm` is 0.946. A Bayesian analysis states that chance directly, which a p-value cannot do.
 
 ### Exercise 9
 
-Now test *practical* significance via Kruschke's Region of Practical Equivalence (ROPE) with effect size `0.02` (`[-0.02, +0.02]`). Update the end of that chunk so that it computes `mean_diff`, `prob_positive` (`difference > 0`), `pract_neg` (`difference < -0.02`), `pract_equiv` (`difference` between `-0.02` and `0.02` inclusive), and `pract_pos` (`difference > 0.02`) across four contrasts in `post_wide`: `"interact_lm vs. basic_lm"`, `"splines_lm vs. basic_lm"`, `"random_forest vs. basic_lm"`, and `"random_forest vs. splines_lm"`. Render.
+Using a Region of Practical Equivalence (ROPE) from -0.02 to 0.02, show the posterior probability that each difference is below, inside, or above it. Compare `interact_lm`, `splines_lm`, and `random_forest` with `basic_lm`, and `random_forest` with `splines_lm`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -918,7 +949,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: hypothesis-testing-and-bayesian-model-comparison-9
 #| echo: false
 learnr2::question(
-  "Now test practical significance via Kruschke's Region of Practical Equivalence (ROPE) with effect size 0.02 ([-0.02, +0.02]). Update the end of that chunk so that it computes mean_diff, prob_positive (difference > 0), pract_neg (difference < -0.02), pract_equiv (difference between -0.02 and 0.02 inclusive), and pract_pos (difference > 0.02) across four contrasts in post_wide: \"interact_lm vs. basic_lm\", \"splines_lm vs. basic_lm\", \"random_forest vs. basic_lm\", and \"random_forest vs. splines_lm\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Using a Region of Practical Equivalence (ROPE) from -0.02 to 0.02, show the posterior probability that each difference is below, inside, or above it. Compare interact_lm, splines_lm, and random_forest with basic_lm, and random_forest with splines_lm. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -955,19 +986,44 @@ tibble(
 
 ###
 
-Even though `splines_lm` beats `basic_lm` with `94.6%` posterior probability, `pract_equiv = 0.977` shows a `97.7%` probability that the gain sits inside `[-0.02, +0.02]`—practically equivalent under a 2% threshold! By contrast, `random_forest` exceeds the `+0.02` bar with `pract_pos = 0.993` (`99.3%`) against `basic_lm` and `0.881` (`88.1%`) against `splines_lm`.
+`splines_lm` has a 97.7% chance of falling inside the ROPE, so it is practically equivalent to `basic_lm`. The random forest clears the 0.02 bar with probability 0.993.
 
 ### Exercise 10
 
-Section 11.4.2 examines how adding more resamples narrows interval estimates with diminishing returns. Update the end of that chunk so that, using the observed mean and standard deviation of `splines_lm - basic_lm` across `rsq_wider`, it tabulates `resamples` (`5`, `10`, `20`, `30`, `50`, `80`, and `100`), standard error `se_diff`, 90% t-critical value `crit_90`, `lower_90`, `upper_90`, and total 90% interval width `width_90`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what does it mean that `splines_lm` is practically equivalent to `basic_lm`?
 
 ```{r}
 #| label: hypothesis-testing-and-bayesian-model-comparison-10
 #| echo: false
 learnr2::question(
-  "Section 11.4.2 examines how adding more resamples narrows interval estimates with diminishing returns. Update the end of that chunk so that, using the observed mean and standard deviation of splines_lm - basic_lm across rsq_wider, it tabulates resamples (5, 10, 20, 30, 50, 80, and 100), standard error se_diff, 90% t-critical value crit_90, lower_90, upper_90, and total 90% interval width width_90. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what does it mean that splines_lm is practically equivalent to basic_lm?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+`splines_lm` is probably a little better, but there is a 97.7% chance that its gain in R-squared is between -0.02 and 0.02. A gain that small is too small to matter, so the simpler model is good enough.
+
+###
+
+The width of the ROPE is a judgment about the problem, not a statistical rule. A different practical effect size could change which models count as equivalent.
+
+### Exercise 11
+
+Using the mean and standard deviation of the fold differences between `splines_lm` and `basic_lm`, show how the width of a 90% interval would shrink with 5, 10, 20, 30, 50, 80, and 100 resamples. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: hypothesis-testing-and-bayesian-model-comparison-11
+#| echo: false
+learnr2::question(
+  "Using the mean and standard deviation of the fold differences between splines_lm and basic_lm, show how the width of a 90% interval would shrink with 5, 10, 20, 30, 50, 80, and 100 resamples. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -976,7 +1032,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: hypothesis-testing-and-bayesian-model-comparison-10-answer
+#| label: hypothesis-testing-and-bayesian-model-comparison-11-answer
 #| echo: true
 diff_obs <- rsq_wider$splines_lm - rsq_wider$basic_lm
 mean_d <- mean(diff_obs)
@@ -994,19 +1050,19 @@ tibble(resamples = c(5, 10, 20, 30, 50, 80, 100)) |>
 
 ###
 
-Going from `10` resamples (`width_90 = 0.00812`) to `30` resamples (`0.00435`) cuts the 90% interval width nearly in half—trimming `0.00377`—whereas scaling from `80` resamples (`0.00261`) to `100` (`0.00233`) shaves off just `0.00028` at a substantial computational cost.
+Going from 10 to 30 resamples nearly halves the interval width, but going from 80 to 100 barely changes it. More resamples help, with diminishing returns and a real computational cost.
 
-### Exercise 11
+### Exercise 12
 
-Create a polished publication-quality plot uniting statistical significance and practical equivalence across the three upgrades relative to `basic_lm` (`"Interaction LM vs. Basic LM"`, `"Splines LM vs. Basic LM"`, and `"Random Forest vs. Basic LM"`). Facet the `4,000` posterior difference draws in a single column, shade the `[-0.02, +0.02]` Region of Practical Equivalence (ROPE) in light grey, add a dashed vertical line at `0` and dotted vertical lines at `-0.02` and `+0.02`, format the x-axis as signed percentage points, apply a minimal theme with no legend, and include a clear title, subtitle contrasting `Splines LM` (`94.6% > 0` yet `97.7%` inside ROPE) with `Random Forest` (`99.3% > +2%`), axis labels, and source caption. Render.
+Plot the posterior differences of `interact_lm`, `splines_lm`, and `random_forest` against `basic_lm`, one panel each, with the ROPE shaded. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: hypothesis-testing-and-bayesian-model-comparison-11
+#| label: hypothesis-testing-and-bayesian-model-comparison-12
 #| echo: false
 learnr2::question(
-  "Create a polished publication-quality plot uniting statistical significance and practical equivalence across the three upgrades relative to basic_lm (\"Interaction LM vs. Basic LM\", \"Splines LM vs. Basic LM\", and \"Random Forest vs. Basic LM\"). Facet the 4,000 posterior difference draws in a single column, shade the [-0.02, +0.02] Region of Practical Equivalence (ROPE) in light grey, add a dashed vertical line at 0 and dotted vertical lines at -0.02 and +0.02, format the x-axis as signed percentage points, apply a minimal theme with no legend, and include a clear title, subtitle contrasting Splines LM (94.6% > 0 yet 97.7% inside ROPE) with Random Forest (99.3% > +2%), axis labels, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Plot the posterior differences of interact_lm, splines_lm, and random_forest against basic_lm, one panel each, with the ROPE shaded. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1017,7 +1073,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: hypothesis-testing-and-bayesian-model-comparison-11-answer
+#| label: hypothesis-testing-and-bayesian-model-comparison-12-answer
 #| echo: true
 #| fig-alt: "Three vertically stacked posterior contrast histograms comparing Interaction LM, Splines LM, and Random Forest against Basic LM relative to a shaded plus-or-minus 2 percentage point Region of Practical Equivalence. Splines LM sits almost entirely above zero (+0.88 points) yet inside the shaded ROPE band, whereas Random Forest (+3.49 points) sits almost completely to the right of the +2 point practical threshold."
 tibble(
@@ -1059,9 +1115,34 @@ tibble(
 
 ###
 
-Placing the dashed zero reference and the shaded $\pm 2\%$ ROPE on the same horizontal axis makes the chapter's central lesson unmistakable: statistical significance asks whether a difference is nonzero, whereas practical equivalence asks whether that difference is large enough to justify a more complex model.
+Statistical significance asks whether a difference is nonzero. Practical equivalence asks whether it is large enough to justify a more complex model.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: hypothesis-testing-and-bayesian-model-comparison-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows the posterior differences in R-squared between three models and Basic LM, with the ROPE shaded. Splines LM is above zero with 94.6% probability but 97.7% inside the ROPE, while Random Forest clears +2% with 99.3% probability.
+
+###
+
+Each posterior difference is computed draw by draw, subtracting one model's draw from the other's. That pairing is why these panels are narrower than the separate model posteriors in Figure 11.3.
+
+### Exercise 14
 
 Commit and push your work with a clear message such as:
 
@@ -1072,7 +1153,7 @@ Compare Ames models via paired tests, mixed models, and Bayesian ROPE
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: hypothesis-testing-and-bayesian-model-comparison-12
+#| label: hypothesis-testing-and-bayesian-model-comparison-14
 #| echo: false
 learnr2::question(
   "Commit and push your work with a clear message such as: Compare Ames models via paired tests, mixed models, and Bayesian ROPE In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1091,13 +1172,13 @@ b2c3d4e Add package setup chunk to analysis.qmd
 
 ###
 
-With both sections committed, your Quarto report traces the complete journey from workflow-set resampling and fold-correlation diagnostics to formal paired, mixed-effects, and Bayesian ROPE decisions.
+**tidyposterior** wraps this whole Bayesian analysis for a workflow set: it fits the model, computes the contrasts, and reports the ROPE probabilities.
 
 ## Summary
 
-This tutorial covered [Chapter 11: Comparing Models with Resampling](https://www.tmwr.org/compare.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to bundle and resample multiple preprocessing recipes and model specifications with **workflowsets**, diagnose within-resample correlation across shared cross-validation folds, and formally separate statistical significance from practical equivalence using paired *t*-tests, random-intercept mixed models, Bayesian posterior contrasts, and Regions of Practical Equivalence (ROPE).
+This tutorial covered [Chapter 11: Comparing Models with Resampling](https://www.tmwr.org/compare.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You compared four models on the same folds, saw how strongly their results are correlated, and separated statistical from practical significance with paired tests, a mixed model, and Bayesian estimates.
 
-For deeper background on Bayesian Region of Practical Equivalence decisions, read John K. Kruschke's 2018 article "[Rejecting or Accepting Parameter Values in Bayesian Estimation](https://doi.org/10.1177/2515245918771304)" in *Advances in Methods and Practices in Psychological Science*. To explore workflow screening and Stan-backed hierarchical resampling models in larger pipelines, consult the official **[workflowsets](https://workflowsets.tidymodels.org/)** and **[tidyposterior](https://tidyposterior.tidymodels.org/)** package documentation.
+For more on the ROPE, read John K. Kruschke's 2018 article "[Rejecting or Accepting Parameter Values in Bayesian Estimation](https://doi.org/10.1177/2515245918771304)." The **[workflowsets](https://workflowsets.tidymodels.org/)** and **[tidyposterior](https://tidyposterior.tidymodels.org/)** documentation covers larger pipelines.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1151,7 +1232,7 @@ Your answer should look like `https://your-github-username.github.io/comparing-m
 
 ###
 
-In the next chapters, these exact within-model and between-model resampling principles extend naturally to tuning hyperparameters via grid and iterative search.
+Tuning a model is a comparison of many candidates, so the same matched-fold principles apply to choosing hyperparameters.
 
 ## Your Answers
 

@@ -79,6 +79,10 @@ Each chapter's tutorial:
 - **Base pipe:** Use R's native pipe `|>` in all tutorial code chunks (per style §4).
 - **Help-page exercises:** each of the first two tutorials (Chapters 1 and 2) has
   exactly one help-page exercise (`?<dataset_or_topic>`); Chapters 3 to 21 have none.
+- **Voice questions:** every tutorial has three (`allow_audio = TRUE, allow_text =
+  FALSE, max_seconds = 45`), usually one after each topic's finished plot and one on a
+  recent knowledge drop. The Introduction tells students to open the tutorial in
+  Chrome or Edge.
 
 ## Departures from the guide
 

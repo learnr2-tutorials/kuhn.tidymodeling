@@ -33,7 +33,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 1: Software for Modeling](https://www.tmwr.org/software-modeling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how well-designed modeling software guards against latent methodological errors, how descriptive, inferential, and predictive models differ by purpose rather than equation, and how exploratory data analysis, feature engineering, and residual evaluation iterate across a real modeling workflow.
+This tutorial covers [Chapter 1: Software for Modeling](https://www.tmwr.org/software-modeling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how descriptive, inferential, and predictive models differ by purpose, and how an analysis cycles through exploring the data, engineering features, and checking errors. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -71,7 +71,7 @@ analysis_files
 
 ###
 
-Models are mathematical tools that reduce complex relationships in data to simpler, useful equations or rules. Reliable modeling software follows the *Pit of Success* principle: its interface should make sound scientific practice natural and protect analysts from silent, latent errors such as misaligned columns or data leakage.
+Models are mathematical tools that reduce complex relationships in data to simpler equations or rules. Good modeling software follows the *Pit of Success* principle, making sound practice easy and silent errors such as data leakage hard.
 
 ### Exercise 2
 
@@ -101,7 +101,7 @@ library(ranger)
 
 ###
 
-The **tidyverse** provides shared data structures and a consistent grammar for data science, while **tidymodels** extends those design principles to modeling—attaching core packages including **[modeldata](https://modeldata.tidymodels.org/)**, **[broom](https://broom.tidymodels.org/)**, **[rsample](https://rsample.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, and **[yardstick](https://yardstick.tidymodels.org/)**.
+The **tidyverse** gives data science shared data structures and a consistent grammar. **tidymodels** brings the same design to modeling, through core packages such as **[rsample](https://rsample.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, and **[yardstick](https://yardstick.tidymodels.org/)**.
 
 ### Exercise 3
 
@@ -132,15 +132,15 @@ Description:
 
 ###
 
-Notice how **modeldata** curates De Cock's 2,930 Ames, Iowa property records specifically for sound modeling practice by removing post-sale quality columns that behave like outcomes rather than genuine pre-sale predictors.
+This version of De Cock's data, from **[modeldata](https://modeldata.tidymodels.org/)**, drops a few quality columns that behave like outcomes rather than predictors. Each of its 2,930 rows is one property in Ames, Iowa.
 
 ## Types of models and modeling terminology
 
-Models are grouped by how they are used—*descriptive*, *inferential*, or *predictive*—rather than by their mathematical equations alone. In this section, we use the `ames` housing data to practice core modeling terminology and see how linear, smooth, logistic, and tree-based models behave across all three roles.
+Models are grouped by how they are used, as *descriptive*, *inferential*, or *predictive*, rather than by their equations. This section uses the `ames` housing data to try each role.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that selects `Sale_Price`, `Bldg_Type`, `Gr_Liv_Area`, `Year_Built`, `Latitude`, and `Longitude` from `ames`. Render.
+Add a chunk to `analysis.qmd` that shows `ames` with only `Sale_Price`, `Bldg_Type`, `Gr_Liv_Area`, `Year_Built`, `Latitude`, and `Longitude`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -148,7 +148,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: types-of-models-and-modeling-terminology-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that selects Sale_Price, Bldg_Type, Gr_Liv_Area, Year_Built, Latitude, and Longitude from ames. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk to analysis.qmd that shows ames with only Sale_Price, Bldg_Type, Gr_Liv_Area, Year_Built, Latitude, and Longitude. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -165,11 +165,11 @@ ames |>
 
 ###
 
-*Supervised* models relate an *outcome* variable (`Sale_Price`, also called the dependent variable or label) to one or more *predictors* (also called features or covariates), whereas *unsupervised* methods such as principal component analysis or clustering learn patterns without an outcome. Across these 2,930 properties, `Sale_Price`, `Gr_Liv_Area`, `Year_Built`, `Latitude`, and `Longitude` are *quantitative* variables, while `Bldg_Type` is *qualitative* (nominal).
+*Supervised* models relate an *outcome*, here `Sale_Price`, to one or more *predictors*, while *unsupervised* methods such as clustering find patterns without an outcome. `Bldg_Type` is *qualitative*, and the other five columns are *quantitative*.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it summarizes the home count `n`, median sale price `median_price`, sale-price interquartile range `iqr_price`, and mean above-grade living area `mean_area` (rounded to one decimal place) for each `Bldg_Type` in `ames`, sorted from highest `median_price` to lowest. Render.
+Replace the code in that chunk so that it shows, for each `Bldg_Type`, the number of homes, the median and interquartile range of `Sale_Price`, and the mean `Gr_Liv_Area`, with the highest median price first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -177,7 +177,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: types-of-models-and-modeling-terminology-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it summarizes the home count n, median sale price median_price, sale-price interquartile range iqr_price, and mean above-grade living area mean_area (rounded to one decimal place) for each Bldg_Type in ames, sorted from highest median_price to lowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it shows, for each Bldg_Type, the number of homes, the median and interquartile range of Sale_Price, and the mean Gr_Liv_Area, with the highest median price first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -201,19 +201,44 @@ ames |>
 
 ###
 
-Within supervised modeling, the *model mode* reflects the outcome type: predicting numeric `Sale_Price` (whose median ranges from \$180,000 among 233 `TwnhsE` end-unit townhouses and \$165,000 among 2,425 `OneFam` homes down to \$122,250 among 62 `TwoFmCon` conversions) is *regression*, whereas predicting qualitative `Bldg_Type` is *classification*.
+Predicting a numeric outcome such as `Sale_Price` is *regression*, and predicting a qualitative one such as `Bldg_Type` is *classification*. The median price runs from \$180,000 for `TwnhsE` townhouses down to \$122,250 for `TwoFmCon` conversions.
 
 ### Exercise 3
 
-A *descriptive model* illustrates trends or artifacts in data, such as Figure 1.1(b) of the chapter where a locally estimated scatterplot smoother (LOESS) traces house prices across latitude. Replace the code in that chunk so that it fits a LOESS smoother of base-10 log `Sale_Price` on `Latitude` with span `0.3`, converts fitted values back to dollars, cuts `Latitude` into four intervals at `41.98`, `42.01`, `42.03`, `42.05`, and `42.08`, and summarizes home count `n`, `median_actual`, and `median_smoothed` (rounded to the nearest dollar) by latitude band. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is the difference between regression and classification?
 
 ```{r}
 #| label: types-of-models-and-modeling-terminology-3
 #| echo: false
 learnr2::question(
-  "A descriptive model illustrates trends or artifacts in data, such as Figure 1.1(b) of the chapter where a locally estimated scatterplot smoother (LOESS) traces house prices across latitude. Replace the code in that chunk so that it fits a LOESS smoother of base-10 log Sale_Price on Latitude with span 0.3, converts fitted values back to dollars, cuts Latitude into four intervals at 41.98, 42.01, 42.03, 42.05, and 42.08, and summarizes home count n, median_actual, and median_smoothed (rounded to the nearest dollar) by latitude band. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is the difference between regression and classification?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Regression predicts a numeric outcome, such as a sale price. Classification predicts a qualitative outcome, such as a building type.
+
+###
+
+The chapter calls this choice the *model mode*. It is set by the type of the outcome, not by the predictors.
+
+### Exercise 4
+
+Replace the code in that chunk so that it fits a LOESS smoother, with span 0.3, of log `Sale_Price` on `Latitude`. Compare median actual and smoothed prices in latitude bands cut at 41.98, 42.01, 42.03, 42.05, and 42.08. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: types-of-models-and-modeling-terminology-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a LOESS smoother, with span 0.3, of log Sale_Price on Latitude. Compare median actual and smoothed prices in latitude bands cut at 41.98, 42.01, 42.03, 42.05, and 42.08. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -222,7 +247,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-3-answer
+#| label: types-of-models-and-modeling-terminology-4-answer
 #| echo: true
 ames |>
   mutate(
@@ -240,40 +265,11 @@ ames |>
 
 ###
 
-The LOESS smoother reveals a strongly non-monotonic spatial curve: median sale prices start near \$168,500 (smoothed \$169,547) in southern Ames, dip to \$144,000 (smoothed \$138,964) across the 1,107 central properties in `(42.03,42.05]`, and jump to \$214,000 (smoothed \$225,372) across the 729 northern properties above `42.05`. Like probe-level residual maps on RNA microarrays, LOESS here serves purely to uncover structure that a straight line would miss.
-
-### Exercise 4
-
-An *inferential model* evaluates a predefined hypothesis or estimates population parameters via p-values and confidence intervals. Replace the code in that chunk so that it fits an ordinary linear regression of base-10 log `Sale_Price` on `Bldg_Type` in `ames` and displays the tidy coefficient table including 95% confidence intervals. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: types-of-models-and-modeling-terminology-4
-#| echo: false
-learnr2::question(
-  "An inferential model evaluates a predefined hypothesis or estimates population parameters via p-values and confidence intervals. Replace the code in that chunk so that it fits an ordinary linear regression of base-10 log Sale_Price on Bldg_Type in ames and displays the tidy coefficient table including 95% confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: types-of-models-and-modeling-terminology-4-answer
-#| echo: true
-lm(log10(Sale_Price) ~ Bldg_Type, data = ames) |>
-  tidy(conf.int = TRUE)
-```
-
-###
-
-Analysis of variance (ANOVA) is a special case of ordinary linear regression: relative to `OneFam` (`5.23` on the base-10 log scale), `TwoFmCon` shifts log10 sale price by `-0.143` (95% CI `-0.187` to `-0.0993`, $p = 1.67 \times 10^{-10}$) and `TwnhsE` shifts it by `+0.0303` ($p = 0.0109$). Inferential conclusions depend heavily on formal probabilistic assumptions about independence and residual distributions, and real-world feedback on whether those assumptions held is often delayed.
+A *descriptive model* such as this smoother illustrates trends in data. The median price dips to \$144,000 in the central band and jumps to \$214,000 in the north, a curve that a straight line would miss.
 
 ### Exercise 5
 
-Chapter 1 warns that statistical significance alone does not prove a model is faithful to the data. Replace the code in that chunk so that it binds model-level fit summaries (`r.squared`, `adj.r.squared`, `sigma`, `statistic`, and `p.value`) for two linear regressions of base-10 log `Sale_Price` on `ames`: `"Latitude only"` versus `"Five predictors"` (`Latitude`, `Longitude`, base-10 log `Gr_Liv_Area`, `Year_Built`, and `Bldg_Type`). Render.
+Replace the code in that chunk so that it regresses base-10 log `Sale_Price` on `Bldg_Type` and shows the coefficients with 95% confidence intervals. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -281,7 +277,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: types-of-models-and-modeling-terminology-5
 #| echo: false
 learnr2::question(
-  "Chapter 1 warns that statistical significance alone does not prove a model is faithful to the data. Replace the code in that chunk so that it binds model-level fit summaries (r.squared, adj.r.squared, sigma, statistic, and p.value) for two linear regressions of base-10 log Sale_Price on ames: \"Latitude only\" versus \"Five predictors\" (Latitude, Longitude, base-10 log Gr_Liv_Area, Year_Built, and Bldg_Type). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it regresses base-10 log Sale_Price on Bldg_Type and shows the coefficients with 95% confidence intervals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -291,6 +287,35 @@ learnr2::question(
 
 ```{r}
 #| label: types-of-models-and-modeling-terminology-5-answer
+#| echo: true
+lm(log10(Sale_Price) ~ Bldg_Type, data = ames) |>
+  tidy(conf.int = TRUE)
+```
+
+###
+
+An *inferential model* tests a hypothesis or estimates a parameter, using p-values and confidence intervals. Here, `TwoFmCon` homes sell for 0.143 less than `OneFam` homes on the base-10 log scale, and the p-value is tiny.
+
+### Exercise 6
+
+Replace the code in that chunk so that it compares the overall fit of two regressions of base-10 log `Sale_Price`: one on `Latitude` alone, and one on `Latitude`, `Longitude`, base-10 log `Gr_Liv_Area`, `Year_Built`, and `Bldg_Type`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: types-of-models-and-modeling-terminology-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it compares the overall fit of two regressions of base-10 log Sale_Price: one on Latitude alone, and one on Latitude, Longitude, base-10 log Gr_Liv_Area, Year_Built, and Bldg_Type. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: types-of-models-and-modeling-terminology-6-answer
 #| echo: true
 bind_rows(
   lm(log10(Sale_Price) ~ Latitude, data = ames) |>
@@ -305,19 +330,19 @@ bind_rows(
 
 ###
 
-The `"Latitude only"` regression boasts an overwhelming F-statistic of `261` ($p = 2.41 \times 10^{-56}$), yet its $R^2$ is just `0.0819` with residual standard deviation `0.170` log10 dollars, compared with $R^2 = 0.743$ and `sigma = 0.0899` for `"Five predictors"`. Judging a model solely by small p-values ignores whether its fitted values actually match the observed data.
+The `Latitude`-only model has a huge F-statistic of 261, yet its R-squared is just 0.0819, against 0.743 for the five-predictor model. A small p-value alone does not show that a model fits the data.
 
-### Exercise 6
+### Exercise 7
 
-Test the same lesson in classification mode using logistic regression, the example highlighted in Section 1.3 of the chapter. Replace the code in that chunk so that it defines a two-level factor `above_median` (`"Above"` when `Sale_Price` exceeds the median and `"At_or_Below"` otherwise), fits two logistic regressions via **parsnip**—`"Latitude only"` versus `"Five predictors"` (`Latitude`, `Longitude`, `Gr_Liv_Area`, `Year_Built`, and `Bldg_Type`)—and compares their classification accuracy across `ames`. Render.
+Replace the code in that chunk so that it labels each home as above or at-or-below the median `Sale_Price`. Compare the accuracy of two logistic regressions: on `Latitude` alone, and on `Latitude`, `Longitude`, `Gr_Liv_Area`, `Year_Built`, and `Bldg_Type`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-6
+#| label: types-of-models-and-modeling-terminology-7
 #| echo: false
 learnr2::question(
-  "Test the same lesson in classification mode using logistic regression, the example highlighted in Section 1.3 of the chapter. Replace the code in that chunk so that it defines a two-level factor above_median (\"Above\" when Sale_Price exceeds the median and \"At_or_Below\" otherwise), fits two logistic regressions via parsnip—\"Latitude only\" versus \"Five predictors\" (Latitude, Longitude, Gr_Liv_Area, Year_Built, and Bldg_Type)—and compares their classification accuracy across ames. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it labels each home as above or at-or-below the median Sale_Price. Compare the accuracy of two logistic regressions: on Latitude alone, and on Latitude, Longitude, Gr_Liv_Area, Year_Built, and Bldg_Type. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -326,7 +351,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-6-answer
+#| label: types-of-models-and-modeling-terminology-7-answer
 #| echo: true
 ames_cls <- ames |>
   mutate(
@@ -355,19 +380,19 @@ bind_rows(
 
 ###
 
-Even though `Latitude` carries a z-statistic of `-12.7` ($p = 5.59 \times 10^{-37}$) in the single-predictor logistic regression, its classification accuracy is a weak `0.623` (62.3%), whereas adding size, age, longitude, and building type lifts accuracy to `0.892` (89.2%). Even when a model's primary purpose is inferential, dismal predictive fidelity is a warning sign that important structure is missing.
+Accuracy rises from 0.623 with `Latitude` alone to 0.892 with five predictors, even though `Latitude` is highly significant on its own. Even when a model's purpose is inferential, poor predictions warn that important structure is missing.
 
-### Exercise 7
+### Exercise 8
 
-*Predictive models* aim for the highest fidelity on new, unseen observations rather than testing hypotheses on training data. Replace the code in that chunk so that, with random seed `1`, it converts `Sale_Price` to its base-10 logarithm, creates an 80/20 training-and-test split of `ames` stratified on `Sale_Price`, fits the `"Linear (Latitude only)"` and `"Linear (5 predictors)"` regressions on the training set, and compares their held-out test-set root mean squared error (`rmse`) and R-squared (`rsq`). Render.
+With seed 1, make an 80/20 training and test split of `ames`, stratified on `Sale_Price`. Compare the test-set RMSE and R-squared of two linear regressions of base-10 log `Sale_Price`: on `Latitude` alone, and on the last exercise's five predictors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-7
+#| label: types-of-models-and-modeling-terminology-8
 #| echo: false
 learnr2::question(
-  "Predictive models aim for the highest fidelity on new, unseen observations rather than testing hypotheses on training data. Replace the code in that chunk so that, with random seed 1, it converts Sale_Price to its base-10 logarithm, creates an 80/20 training-and-test split of ames stratified on Sale_Price, fits the \"Linear (Latitude only)\" and \"Linear (5 predictors)\" regressions on the training set, and compares their held-out test-set root mean squared error (rmse) and R-squared (rsq). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1, make an 80/20 training and test split of ames, stratified on Sale_Price. Compare the test-set RMSE and R-squared of two linear regressions of base-10 log Sale_Price: on Latitude alone, and on the last exercise's five predictors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -376,7 +401,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-7-answer
+#| label: types-of-models-and-modeling-terminology-8-answer
 #| echo: true
 set.seed(1)
 ames_split <- ames |>
@@ -406,19 +431,19 @@ bind_rows(
 
 ###
 
-Evaluating on the 588 held-out test homes (after fitting on 2,342 training homes) gives immediate, data-driven feedback: adding longitude, living area, build year, and building type cuts out-of-sample log10 `rmse` from `0.167` to `0.0925` and raises `rsq` from `0.0956` to `0.724`. Here an ordinary linear regression acts as a predictive model, confirming that model categories reflect purpose rather than algebra.
+On the 588 held-out test homes, the five-predictor model cuts RMSE from 0.167 to 0.0925. A *predictive model* aims for the best accuracy on new data, and here an ordinary linear regression plays that role.
 
-### Exercise 8
+### Exercise 9
 
-Whereas *mechanistic* or parametric models specify explicit equations, *empirically driven* machine learning models rely on flexible algorithmic structure without distributional assumptions. Replace the code in that chunk so that, on the same random-seed `1` split, it compares test-set `rmse` and `rsq` across four models using those five predictors: `"Linear (Latitude only)"`, `"Linear (5 predictors)"`, `"Decision tree (5 predictors)"` (**rpart** engine with cost-complexity `0.001`), and `"Random forest (5 predictors)"` (**ranger** engine with `200` trees, single-thread execution, and random seed `1`). Render.
+Replace the code in that chunk so that, on the same split, it adds a decision tree with cost-complexity 0.001 and a 200-tree random forest with seed 1, both on the five predictors. Compare the test-set RMSE and R-squared of all four models. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-8
+#| label: types-of-models-and-modeling-terminology-9
 #| echo: false
 learnr2::question(
-  "Whereas mechanistic or parametric models specify explicit equations, empirically driven machine learning models rely on flexible algorithmic structure without distributional assumptions. Replace the code in that chunk so that, on the same random-seed 1 split, it compares test-set rmse and rsq across four models using those five predictors: \"Linear (Latitude only)\", \"Linear (5 predictors)\", \"Decision tree (5 predictors)\" (rpart engine with cost-complexity 0.001), and \"Random forest (5 predictors)\" (ranger engine with 200 trees, single-thread execution, and random seed 1). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that, on the same split, it adds a decision tree with cost-complexity 0.001 and a 200-tree random forest with seed 1, both on the five predictors. Compare the test-set RMSE and R-squared of all four models. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -427,7 +452,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-8-answer
+#| label: types-of-models-and-modeling-terminology-9-answer
 #| echo: true
 set.seed(1)
 ames_split <- ames |>
@@ -470,45 +495,11 @@ list(
 
 ###
 
-Without changing a single predictor, moving from the five-predictor linear equation (`rmse = 0.0925`, `rsq = 0.724`) to a decision tree (`rmse = 0.0897`, `rsq = 0.740`) and a 200-tree random forest (`rmse = 0.0717`, `rsq = 0.834`) substantially sharpens predictions on unseen homes. Like K-nearest neighbors, a random forest is unsuitable for classical p-value inference because its empirical averaging structure makes closed-form sampling distributions intractable, so it is judged directly by out-of-sample accuracy.
-
-### Exercise 9
-
-Reproduce the descriptive smoother from Figure 1.1(b) of the chapter. Replace the code in that chunk with a scatterplot of `Sale_Price` (on a base-10 logarithmic y-axis) against `Latitude` across `ames`, using semi-transparent points (`0.2` opacity) and a red LOESS curve with span `0.3` and no confidence ribbon. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: types-of-models-and-modeling-terminology-9
-#| echo: false
-learnr2::question(
-  "Reproduce the descriptive smoother from Figure 1.1(b) of the chapter. Replace the code in that chunk with a scatterplot of Sale_Price (on a base-10 logarithmic y-axis) against Latitude across ames, using semi-transparent points (0.2 opacity) and a red LOESS curve with span 0.3 and no confidence ribbon. Render. Take a screenshot of the plot in your rendered page and paste it below.",
-  type = "reflection",
-  allow_image = TRUE,
-  allow_text = FALSE,
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: types-of-models-and-modeling-terminology-9-answer
-#| echo: true
-#| fig-alt: "Scatterplot of Ames house sale prices on a logarithmic vertical scale against latitude from 41.99 to 42.06 degrees north, overlaid with a red LOESS smoother. The smoother dips across central latitudes near 42.03 to 42.04 before climbing sharply above 200,000 dollars in northern Ames."
-ggplot(ames, aes(x = Latitude, y = Sale_Price)) +
-  geom_point(alpha = 0.2) +
-  geom_smooth(se = FALSE, method = stats::loess, method.args = list(span = 0.3), color = "red") +
-  scale_y_log10()
-```
-
-###
-
-**[ggplot2](https://ggplot2.tidyverse.org/)** makes descriptive modeling immediate: the span-`0.3` LOESS curve traces two distinct price valleys and a steep northern climb that explain why a single global slope on `Latitude` captures only 8.2% of log-price variance.
+The random forest cuts test RMSE to 0.0717 with the same predictors. Unlike a *mechanistic* model with an explicit equation, an *empirically driven* model like this one gives no p-values, so it is judged by its accuracy on new data.
 
 ### Exercise 10
 
-Polish the plot so readers can directly contrast the flexible descriptive smoother against a rigid single-slope linear fit. Format the base-10 logarithmic y-axis in US dollars using **[scales](https://scales.r-lib.org/)**, overlay both `"LOESS Smoother (Span 0.3)"` and `"Ordinary Linear Trend"` with a clean legend, and add a title, a subtitle stating the main spatial takeaway and linear R-squared, human-readable axis labels, and a caption citing the data source and sample size. Use a minimal theme. Render.
+Replace the code in that chunk with a scatterplot of `Sale_Price`, on a log scale, against `Latitude`, with faint points and a LOESS curve of span 0.3 with no confidence band. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -516,7 +507,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: types-of-models-and-modeling-terminology-10
 #| echo: false
 learnr2::question(
-  "Polish the plot so readers can directly contrast the flexible descriptive smoother against a rigid single-slope linear fit. Format the base-10 logarithmic y-axis in US dollars using scales, overlay both \"LOESS Smoother (Span 0.3)\" and \"Ordinary Linear Trend\" with a clean legend, and add a title, a subtitle stating the main spatial takeaway and linear R-squared, human-readable axis labels, and a caption citing the data source and sample size. Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a scatterplot of Sale_Price, on a log scale, against Latitude, with faint points and a LOESS curve of span 0.3 with no confidence band. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -528,6 +519,40 @@ learnr2::question(
 
 ```{r}
 #| label: types-of-models-and-modeling-terminology-10-answer
+#| echo: true
+#| fig-alt: "Scatterplot of Ames house sale prices on a logarithmic vertical scale against latitude from 41.99 to 42.06 degrees north, overlaid with a red LOESS smoother. The smoother dips across central latitudes near 42.03 to 42.04 before climbing sharply above 200,000 dollars in northern Ames."
+ggplot(ames, aes(x = Latitude, y = Sale_Price)) +
+  geom_point(alpha = 0.2) +
+  geom_smooth(se = FALSE, method = stats::loess, method.args = list(span = 0.3), color = "red") +
+  scale_y_log10()
+```
+
+###
+
+The curve traces two price valleys and a steep climb in the north. That is why a single straight line on `Latitude` captures only 8.2% of the variance in log price.
+
+### Exercise 11
+
+Improve the plot. Add a straight linear trend beside the smoother, with a legend for the two lines, and show the y-axis in dollars. Add a title, axis labels, a subtitle that states the main finding, and a caption giving the source. Give it a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: types-of-models-and-modeling-terminology-11
+#| echo: false
+learnr2::question(
+  "Improve the plot. Add a straight linear trend beside the smoother, with a legend for the two lines, and show the y-axis in dollars. Add a title, axis labels, a subtitle that states the main finding, and a caption giving the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: types-of-models-and-modeling-terminology-11-answer
 #| echo: true
 #| fig-alt: "Scatterplot of 2,930 Ames home sale prices in log-scaled dollars by latitude, comparing a curved LOESS smoother against a gently rising straight linear trend line. While the linear trend explains just 8.2% of log-price variance, the LOESS curve captures central Ames troughs near 144,000 dollars and a sharp northern surge above 214,000 dollars."
 ggplot(ames, aes(x = Latitude, y = Sale_Price)) +
@@ -560,9 +585,34 @@ ggplot(ames, aes(x = Latitude, y = Sale_Price)) +
 
 ###
 
-Putting both overlays on the same coordinate system illustrates why descriptive models guide subsequent feature engineering: representing `Latitude` with splines or tree splits lets supervised models capture neighborhood boundaries that a single linear slope smooths away.
+A descriptive model like this smoother guides feature engineering. Splines or tree splits on `Latitude` can capture neighborhood boundaries that a single slope smooths away.
 
-### Exercise 11
+### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: types-of-models-and-modeling-terminology-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the sale prices of 2,930 Ames homes against latitude, on a log dollar scale. The LOESS curve dips in central Ames and climbs in the north, while the straight line explains just 8.2% of the variance in log price.
+
+###
+
+A span of 0.3 fits each point on the LOESS curve to the nearest 30% of the homes. A larger span gives a smoother curve, and a smaller one follows the data more closely.
+
+### Exercise 13
 
 Commit and push your work with a clear message such as:
 
@@ -573,7 +623,7 @@ Compare model types and predictive fidelity on Ames housing
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: types-of-models-and-modeling-terminology-11
+#| label: types-of-models-and-modeling-terminology-13
 #| echo: false
 learnr2::question(
   "Commit and push your work with a clear message such as: Compare model types and predictive fidelity on Ames housing In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -592,15 +642,15 @@ i7j8k9l Initial commit with analysis.qmd and .gitignore
 
 ###
 
-Frequent, descriptive commits create a reproducible audit trail as an analysis progresses from exploratory summaries to model comparisons.
+The three model types differ by purpose, not by algebra. In this section, the same linear regression served as an inferential model and as a predictive one.
 
 ## Modeling in the data analysis process
 
-Model fitting is never the first step of a data analysis: data cleaning, exploratory data analysis (EDA), and choosing a germane performance metric always come first, followed by iterative cycles of feature engineering, model selection, and residual diagnostics. In this section, we walk through the exact Chicago public transit ridership case study from Table 1.1 of the chapter using `Chicago` from **modeldata**.
+Model fitting is never the first step of an analysis. Cleaning and exploratory data analysis (EDA) come first. This section follows the Chicago transit ridership case study from Table 1.1 of the chapter, using `Chicago` from **modeldata**.
 
 ### Exercise 1
 
-Add a new chunk to `analysis.qmd` that loads `Chicago` from **modeldata** and selects `date`, `ridership`, `Austin`, `Clark_Lake`, `Quincy_Wells`, `temp`, and `percip`. Render.
+Add a new chunk to `analysis.qmd` that loads `Chicago` from **modeldata** and shows only `date`, `ridership`, `Austin`, `Clark_Lake`, `Quincy_Wells`, `temp`, and `percip`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -608,7 +658,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-1
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that loads Chicago from modeldata and selects date, ridership, Austin, Clark_Lake, Quincy_Wells, temp, and percip. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk to analysis.qmd that loads Chicago from modeldata and shows only date, ridership, Austin, Clark_Lake, Quincy_Wells, temp, and percip. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -627,11 +677,11 @@ Chicago |>
 
 ###
 
-`Chicago` records 5,698 daily observations from January 22, 2001 through August 28, 2016 across 50 columns: the outcome `ridership` (daily entries at the downtown Clark/Lake `"L"` station, in thousands of riders), 14-day lagged ridership at 20 stations (`stations`), weather measurements, and local sports schedules. Asking *"How did I come by these data?"* and selecting root mean squared error (`rmse`, in thousands of riders) as our performance metric anchors every modeling decision that follows.
+Each of the 5,698 rows is one day, and `ridership` counts entries, in thousands, at the Clark/Lake station. The other columns hold 14-day lagged ridership at 20 stations, weather, and sports schedules.
 
 ### Exercise 2
 
-Table 1.1's inner monologue begins with two EDA observations: *"The daily ridership values between stations are extremely correlated"* and *"Which stations had the lowest daily ridership values?"* Replace the code in that chunk so that across the 20 lagged station columns named in `stations`, it computes each station's `median_riders`, `iqr_riders`, and Pearson correlation `cor_clark_lake` with `Clark_Lake`, sorted from lowest `median_riders` to highest. Render.
+Replace the code in that chunk so that, for each of the 20 station columns named in `stations`, it shows the median and interquartile range of ridership and the correlation with `Clark_Lake`, lowest median first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -639,7 +689,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-2
 #| echo: false
 learnr2::question(
-  "Table 1.1's inner monologue begins with two EDA observations: \"The daily ridership values between stations are extremely correlated\" and \"Which stations had the lowest daily ridership values?\" Replace the code in that chunk so that across the 20 lagged station columns named in stations, it computes each station's median_riders, iqr_riders, and Pearson correlation cor_clark_lake with Clark_Lake, sorted from lowest median_riders to highest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that, for each of the 20 station columns named in stations, it shows the median and interquartile range of ridership and the correlation with Clark_Lake, lowest median first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -666,11 +716,11 @@ Chicago |>
 
 ###
 
-Median daily volume spans an 18-fold range—from `0.89` thousand riders at `California` and `1.39` thousand at `Ashland` up to `15.9` thousand at `Clark_Lake`—yet every single station correlates with `Clark_Lake` at $r \ge 0.949$ (peaking at `0.984` for `Oak_Park`). That severe multicollinearity is why Table 1.1 immediately considers principal component analysis (PCA) to compress the 20 station predictors.
+Median ridership runs from 0.89 thousand at `California` to 15.9 thousand at `Clark_Lake`, yet every station correlates with `Clark_Lake` at 0.949 or more. Predictors this closely related are why Table 1.1 turns to principal component analysis (PCA) to compress them.
 
 ### Exercise 3
 
-Check the second EDA observation in Table 1.1: *"Weekday and weekend ridership look very different."* Replace the code in that chunk so that it derives the abbreviated day of the week `dow` (starting on Monday) and a `"Weekday"` versus `"Weekend"` label `day_type` from `date`, and summarizes `days`, `mean_ridership`, `median_ridership`, and `iqr_ridership` for each day of the week. Render.
+Replace the code in that chunk so that it summarizes `ridership` for each day of the week, starting on Monday: the number of days, the mean, the median, and the interquartile range. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -678,7 +728,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-3
 #| echo: false
 learnr2::question(
-  "Check the second EDA observation in Table 1.1: \"Weekday and weekend ridership look very different.\" Replace the code in that chunk so that it derives the abbreviated day of the week dow (starting on Monday) and a \"Weekday\" versus \"Weekend\" label day_type from date, and summarizes days, mean_ridership, median_ridership, and iqr_ridership for each day of the week. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it summarizes ridership for each day of the week, starting on Monday: the number of days, the mean, the median, and the interquartile range. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -706,11 +756,11 @@ Chicago |>
 
 ###
 
-Across 814 occurrences of each day of the week, weekday ridership averages `16.5` (`Mon`) to `17.8` (`Wed`) thousand riders (medians `17.1` to `18.1`), whereas Saturday drops to `4.96` thousand and Sunday plunges to `3.84` thousand (median `3.50`). Encoding day-of-week from `date` is therefore essential before any model can separate commuter traffic from weekend leisure travel.
+Weekday ridership averages 16.5 to 17.8 thousand, while Sunday falls to 3.84 thousand. A model needs the day of the week, taken from `date`, to separate commuters from weekend travel.
 
 ### Exercise 4
 
-Investigate Table 1.1's third EDA note: *"One day in the summer of 2010 has an abnormally large number of riders."* Replace the code in that chunk so that it filters `Chicago` between `2010-06-01` and `2010-08-31`, adds abbreviated day-of-week `dow`, selects `date`, `dow`, `ridership`, `Clark_Lake`, and `temp`, and displays the top 6 days sorted from highest `ridership` to lowest. Render.
+Replace the code in that chunk so that it shows the 6 busiest days from June 1 to August 31, 2010, with `date`, the day of the week, `ridership`, `Clark_Lake`, and `temp`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -718,7 +768,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-4
 #| echo: false
 learnr2::question(
-  "Investigate Table 1.1's third EDA note: \"One day in the summer of 2010 has an abnormally large number of riders.\" Replace the code in that chunk so that it filters Chicago between 2010-06-01 and 2010-08-31, adds abbreviated day-of-week dow, selects date, dow, ridership, Clark_Lake, and temp, and displays the top 6 days sorted from highest ridership to lowest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it shows the 6 busiest days from June 1 to August 31, 2010, with date, the day of the week, ridership, Clark_Lake, and temp. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -739,11 +789,11 @@ Chicago |>
 
 ###
 
-Friday, June 11, 2010 stands out at `26.1` thousand riders—more than `5.1` thousand above the next busiest summer day (`21.0` thousand on July 15, 2010)—when roughly two million fans converged on downtown Chicago for the Blackhawks' Stanley Cup victory parade. Checking extreme values during EDA distinguishes genuine civic events from data-entry glitches.
+Friday, June 11, 2010 stands out at 26.1 thousand riders, the day of the Blackhawks' Stanley Cup victory parade. Checking extreme values during EDA separates real events from data-entry errors.
 
 ### Exercise 5
 
-Translate those Cycle 1 EDA discoveries into *feature engineering* with **recipes**. Replace the code in that chunk so that on pre-2016 training records (`date < "2016-01-01"`), it builds and preps a recipe for `ridership` (using `date`, the 20 `stations` columns, `temp`, `percip`, and `wind`) that extracts day-of-week, month, and year from `date` without keeping `date`, normalizes the 20 `stations` columns, and replaces them with 5 principal components, then displays the percent of variance explained by the first 6 components. Render.
+Replace the code in that chunk so that it uses the days before 2016 to compress the 20 normalized `stations` columns into 5 principal components. Show the percent of variance explained by the first 6 components. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -751,7 +801,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-5
 #| echo: false
 learnr2::question(
-  "Translate those Cycle 1 EDA discoveries into feature engineering with recipes. Replace the code in that chunk so that on pre-2016 training records (date < \"2016-01-01\"), it builds and preps a recipe for ridership (using date, the 20 stations columns, temp, percip, and wind) that extracts day-of-week, month, and year from date without keeping date, normalizes the 20 stations columns, and replaces them with 5 principal components, then displays the percent of variance explained by the first 6 components. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it uses the days before 2016 to compress the 20 normalized stations columns into 5 principal components. Show the percent of variance explained by the first 6 components. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -777,11 +827,11 @@ recipe(ridership ~ ., data = chi_train |> select(ridership, date, all_of(station
 
 ###
 
-Because ridership rises and falls in lockstep across the transit network, `PC1` alone captures `95.6%` of the variance across all 20 stations, and the first five components together capture `98.4%`. Estimating normalization means and PCA loadings strictly on the 5,457 pre-2016 training days illustrates how **recipes** prevents test-set information from leaking into preprocessing.
+`PC1` alone captures 95.6% of the variance across the 20 stations, because ridership rises and falls together across the network. **recipes** estimates these steps on the 5,457 training days only, so no test-set information leaks in.
 
 ### Exercise 6
 
-Compare candidate models on the chronological 2016 holdout set (`241` days from `2016-01-01` through `2016-08-28`). Replace the code in that chunk so that it fits three **workflows** on the pre-2016 training data—`"Linear (weather only)"` using `temp`, `percip`, `wind`, and `humidity`, `"Linear (calendar + station PCA)"` using the Cycle 1 recipe, and `"Decision tree (calendar + station PCA)"` (**rpart** engine with cost-complexity `0.001`) using the Cycle 1 recipe—and compares their 2016 test-set `rmse` and `rsq`. Render.
+Fit three models on the days before 2016 and compare their 2016 test-set RMSE and R-squared: a linear regression on `temp`, `percip`, `wind`, and `humidity`, and a linear regression and a decision tree with cost-complexity 0.001 on the last exercise's features. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -789,7 +839,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-6
 #| echo: false
 learnr2::question(
-  "Compare candidate models on the chronological 2016 holdout set (241 days from 2016-01-01 through 2016-08-28). Replace the code in that chunk so that it fits three workflows on the pre-2016 training data—\"Linear (weather only)\" using temp, percip, wind, and humidity, \"Linear (calendar + station PCA)\" using the Cycle 1 recipe, and \"Decision tree (calendar + station PCA)\" (rpart engine with cost-complexity 0.001) using the Cycle 1 recipe—and compares their 2016 test-set rmse and rsq. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit three models on the days before 2016 and compare their 2016 test-set RMSE and R-squared: a linear regression on temp, percip, wind, and humidity, and a linear regression and a decision tree with cost-complexity 0.001 on the last exercise's features. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -841,11 +891,11 @@ list(
 
 ###
 
-Weather predictors alone achieve almost zero predictive power (`rmse = 7.58` thousand riders, `rsq = 0.0104`), echoing Table 1.1's realization that weather adds little signal once commuting routines are considered. Engineered calendar terms plus five station principal components slash 2016 `rmse` to `2.12` thousand riders (`rsq = 0.924`) for linear regression, outperforming a single decision tree (`rmse = 2.59`, `rsq = 0.893`).
+Weather alone has almost no predictive power, with an R-squared of 0.0104. Calendar features and five station components cut the linear model's RMSE to 2.12 thousand riders, better than the decision tree's 2.59.
 
 ### Exercise 7
 
-In Cycle 2 of Table 1.1, model evaluation prompts a diagnostic EDA question: *"Which days were poorly predicted?"* Replace the code in that chunk so that it uses the fitted Cycle 1 linear workflow to predict `chi_test`, computes `error` (`ridership - .pred`) and `abs_error`, adds abbreviated day-of-week `dow`, and displays the 8 dates in 2016 with the largest `abs_error`. Render.
+Replace the code in that chunk so that it shows the 8 days in 2016 that the linear model on calendar and station features predicted worst. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -853,7 +903,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-7
 #| echo: false
 learnr2::question(
-  "In Cycle 2 of Table 1.1, model evaluation prompts a diagnostic EDA question: \"Which days were poorly predicted?\" Replace the code in that chunk so that it uses the fitted Cycle 1 linear workflow to predict chi_test, computes error (ridership - .pred) and abs_error, adds abbreviated day-of-week dow, and displays the 8 dates in 2016 with the largest abs_error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it shows the 8 days in 2016 that the linear model on calendar and station features predicted worst. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -889,11 +939,11 @@ workflow() |>
 
 ###
 
-Every single one of the five worst errors is a US holiday that fell on a weekday: Independence Day (`2016-07-04`, overpredicted by `13.6` thousand), Memorial Day (`2016-05-30`, by `13.3` thousand), New Year's Day (`2016-01-01`, by `13.2` thousand), Martin Luther King Jr. Day (`2016-01-18`, by `8.20` thousand), and Presidents' Day (`2016-02-15`, by `6.93` thousand). Residual inspection pinpoints the exact subpopulation where Cycle 1 fails.
+The five worst errors all fall on weekday holidays, such as Independence Day, which the model overpredicted by 13.6 thousand riders. Looking at the errors shows exactly where a model fails.
 
 ### Exercise 8
 
-Act on Table 1.1's Cycle 2 remedies: drop the uninformative weather variables and encode US holiday indicators. Replace the code in that chunk so that it builds a Cycle 2 linear workflow (using only `date` and `stations`, adding holiday indicators for the 18 standard US holidays listed below before extracting day-of-week, month, and year, removing zero-variance predictors, and applying 5-component station PCA) and compares 2016 test-set `rmse` and `rsq` across Cycle 0 (weather only), Cycle 1 (calendar + PCA + weather), and Cycle 2 (calendar + US holidays + PCA, no weather). Use the 18 holiday names `"USChristmasDay"`, `"USColumbusDay"`, `"USCPulaskisBirthday"`, `"USDecorationMemorialDay"`, `"USElectionDay"`, `"USGoodFriday"`, `"USInaugurationDay"`, `"USIndependenceDay"`, `"USJuneteenthNationalIndependenceDay"`, `"USLaborDay"`, `"USLincolnsBirthday"`, `"USMemorialDay"`, `"USMLKingsBirthday"`, `"USNewYearsDay"`, `"USPresidentsDay"`, `"USThanksgivingDay"`, `"USVeteransDay"`, and `"USWashingtonsBirthday"`. Render.
+Add a third linear model that drops the weather and adds indicators for 18 US holidays. Compare the 2016 test-set RMSE and R-squared of the weather model, the calendar and station model, and the new one. Use the 18 holiday names `"USChristmasDay"`, `"USColumbusDay"`, `"USCPulaskisBirthday"`, `"USDecorationMemorialDay"`, `"USElectionDay"`, `"USGoodFriday"`, `"USInaugurationDay"`, `"USIndependenceDay"`, `"USJuneteenthNationalIndependenceDay"`, `"USLaborDay"`, `"USLincolnsBirthday"`, `"USMemorialDay"`, `"USMLKingsBirthday"`, `"USNewYearsDay"`, `"USPresidentsDay"`, `"USThanksgivingDay"`, `"USVeteransDay"`, and `"USWashingtonsBirthday"`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -901,7 +951,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-8
 #| echo: false
 learnr2::question(
-  "Act on Table 1.1's Cycle 2 remedies: drop the uninformative weather variables and encode US holiday indicators. Replace the code in that chunk so that it builds a Cycle 2 linear workflow (using only date and stations, adding holiday indicators for the 18 standard US holidays listed below before extracting day-of-week, month, and year, removing zero-variance predictors, and applying 5-component station PCA) and compares 2016 test-set rmse and rsq across Cycle 0 (weather only), Cycle 1 (calendar + PCA + weather), and Cycle 2 (calendar + US holidays + PCA, no weather). Use the 18 holiday names \"USChristmasDay\", \"USColumbusDay\", \"USCPulaskisBirthday\", \"USDecorationMemorialDay\", \"USElectionDay\", \"USGoodFriday\", \"USInaugurationDay\", \"USIndependenceDay\", \"USJuneteenthNationalIndependenceDay\", \"USLaborDay\", \"USLincolnsBirthday\", \"USMemorialDay\", \"USMLKingsBirthday\", \"USNewYearsDay\", \"USPresidentsDay\", \"USThanksgivingDay\", \"USVeteransDay\", and \"USWashingtonsBirthday\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a third linear model that drops the weather and adds indicators for 18 US holidays. Compare the 2016 test-set RMSE and R-squared of the weather model, the calendar and station model, and the new one. Use the 18 holiday names \"USChristmasDay\", \"USColumbusDay\", \"USCPulaskisBirthday\", \"USDecorationMemorialDay\", \"USElectionDay\", \"USGoodFriday\", \"USInaugurationDay\", \"USIndependenceDay\", \"USJuneteenthNationalIndependenceDay\", \"USLaborDay\", \"USLincolnsBirthday\", \"USMemorialDay\", \"USMLKingsBirthday\", \"USNewYearsDay\", \"USPresidentsDay\", \"USThanksgivingDay\", \"USVeteransDay\", and \"USWashingtonsBirthday\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -954,11 +1004,11 @@ list(
 
 ###
 
-A single targeted round of feature engineering cuts 2016 test-set `rmse` by another 40%—from `2.12` down to `1.28` thousand riders—and boosts `rsq` from `0.924` to `0.984`, all with ordinary linear regression. Notice how `step_zv()` cleanly drops Juneteenth (which was not yet a federal holiday during 2001–2016) so collinear zero-variance columns never destabilize the fit.
+Adding holidays cuts RMSE from 2.12 to 1.28 thousand riders, with the same linear regression. Juneteenth never varies in these data, because it was not yet a federal holiday, so the model removes it.
 
 ### Exercise 9
 
-Verify how Cycle 2 changed predictions on the exact 8 dates where Cycle 1 struggled most. Replace the code in that chunk so that it joins the Cycle 1 and Cycle 2 linear predictions on the 8 worst Cycle 1 dates in 2016 and displays `date`, `dow`, `ridership`, `pred_c1`, `abs_err_c1`, `pred_c2`, and `abs_err_c2`. Render.
+Replace the code in that chunk so that, for the 8 days the calendar and station model predicted worst, it shows the predictions and absolute errors of both that model and the holiday model. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -966,7 +1016,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: modeling-in-the-data-analysis-process-9
 #| echo: false
 learnr2::question(
-  "Verify how Cycle 2 changed predictions on the exact 8 dates where Cycle 1 struggled most. Replace the code in that chunk so that it joins the Cycle 1 and Cycle 2 linear predictions on the 8 worst Cycle 1 dates in 2016 and displays date, dow, ridership, pred_c1, abs_err_c1, pred_c2, and abs_err_c2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that, for the 8 days the calendar and station model predicted worst, it shows the predictions and absolute errors of both that model and the holiday model. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1028,11 +1078,11 @@ preds_c1 |>
 
 ###
 
-Memorial Day error drops from `13.3` thousand to `0.894` thousand riders, Presidents' Day from `6.93` to `1.59`, Martin Luther King Jr. Day from `8.20` to `2.72`, New Year's Day from `13.2` to `3.87`, and Independence Day from `13.6` to `4.93`. Meanwhile, Saturday, March 12, 2016 (`abs_err_c2 = 5.36`, Chicago's downtown St. Patrick's Day river dyeing and parade) surfaces as the next candidate if a third feature-engineering cycle were needed.
+Memorial Day's error falls from 13.3 to 0.894 thousand riders. Saturday, March 12, 2016, the day of Chicago's St. Patrick's Day parade, still misses by 5.36 thousand, a candidate for a third cycle of feature engineering.
 
 ### Exercise 10
 
-Visualize the diagnostic improvement from Cycle 1 to Cycle 2. Replace the code in that chunk with a two-panel faceted scatterplot of observed 2016 `ridership` (y-axis) against predicted ridership (x-axis) for `"Cycle 1 (No Holidays)"` and `"Cycle 2 (With US Holidays)"`, adding a dashed 45-degree line of equality in both panels. Render.
+Replace the code in that chunk with a plot of observed against predicted 2016 `ridership`, with one panel each for the calendar model and the holiday model, and a dashed line where the two are equal. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1040,7 +1090,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: modeling-in-the-data-analysis-process-10
 #| echo: false
 learnr2::question(
-  "Visualize the diagnostic improvement from Cycle 1 to Cycle 2. Replace the code in that chunk with a two-panel faceted scatterplot of observed 2016 ridership (y-axis) against predicted ridership (x-axis) for \"Cycle 1 (No Holidays)\" and \"Cycle 2 (With US Holidays)\", adding a dashed 45-degree line of equality in both panels. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a plot of observed against predicted 2016 ridership, with one panel each for the calendar model and the holiday model, and a dashed line where the two are equal. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1104,11 +1154,11 @@ bind_rows(
 
 ###
 
-Plotting observed outcomes against predictions reveals subpopulation structure that a single scalar RMSE conceals: in Cycle 1, weekends cluster neatly near `(5, 5)` and weekdays near `(20, 20)`, while five isolated weekday holidays sit stranded in the lower-right quadrant until Cycle 2 shifts their horizontal positions leftward.
+In the calendar model, weekends cluster near 5 thousand riders and weekdays near 20 thousand, while five weekday holidays sit far below the dashed line. A single RMSE hides this structure, which a plot of observed against predicted values shows.
 
 ### Exercise 11
 
-Turn that diagnostic comparison into a publication-quality figure. Classify each 2016 date as `"Regular Weekday"`, `"Weekend"`, or `"US Weekday Holiday"` (marking `2016-01-01`, `2016-01-18`, `2016-02-15`, `2016-05-30`, and `2016-07-04`), map color and shape to that day type, format both axes with a `"k"` suffix for thousands of riders, keep equal coordinate scaling and the dashed 45-degree line, and add a title, a subtitle reporting the RMSE drop from `2.12k` to `1.28k` riders, human-readable axis and legend labels, and a caption citing the data source and 2016 test-set size. Use a minimal theme. Render.
+Improve the plot. Color and shape the points by day type: weekday, weekend, or one of the five weekday holidays. Add a title, axis labels, a subtitle that states the main finding, and a caption giving the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1116,7 +1166,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: modeling-in-the-data-analysis-process-11
 #| echo: false
 learnr2::question(
-  "Turn that diagnostic comparison into a publication-quality figure. Classify each 2016 date as \"Regular Weekday\", \"Weekend\", or \"US Weekday Holiday\" (marking 2016-01-01, 2016-01-18, 2016-02-15, 2016-05-30, and 2016-07-04), map color and shape to that day type, format both axes with a \"k\" suffix for thousands of riders, keep equal coordinate scaling and the dashed 45-degree line, and add a title, a subtitle reporting the RMSE drop from 2.12k to 1.28k riders, human-readable axis and legend labels, and a caption citing the data source and 2016 test-set size. Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Color and shape the points by day type: weekday, weekend, or one of the five weekday holidays. Add a title, axis labels, a subtitle that states the main finding, and a caption giving the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1204,9 +1254,34 @@ bind_rows(
 
 ###
 
-Highlighting the five US weekday holidays makes the iterative modeling cycle unmistakable: better features derived from EDA and residual inspection often deliver larger accuracy gains than switching to a more complex algorithm.
+Better features, found by exploring the data and the errors, often improve accuracy more than a more complex algorithm. Here, an ordinary linear regression improved on every cycle.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: modeling-in-the-data-analysis-process-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic plots observed against predicted ridership for 241 days in 2016, one panel per model. Adding US holidays moves the five weekday holidays close to the dashed line and cuts the test RMSE from 2.12k to 1.28k riders.
+
+###
+
+Table 1.1 shows modeling as a cycle: explore the data, engineer features, fit, evaluate, and explore again. Each cycle here began with a question about the last model's errors.
+
+### Exercise 13
 
 Commit and push your work with a clear message such as:
 
@@ -1217,7 +1292,7 @@ Evaluate iterative feature engineering on Chicago transit ridership
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: modeling-in-the-data-analysis-process-12
+#| label: modeling-in-the-data-analysis-process-13
 #| echo: false
 learnr2::question(
   "Commit and push your work with a clear message such as: Evaluate iterative feature engineering on Chicago transit ridership In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1236,13 +1311,13 @@ e4f5g6h Add package setup chunk to analysis.qmd
 
 ###
 
-Once a model meets its performance goals on resampled or validation cycles, the final stage of the data analysis process is to document, communicate, and confirm performance on reserved test data.
+Once a model meets its goals, the last stage of the analysis is to document it, communicate it, and confirm its performance on reserved test data.
 
 ## Summary
 
-This tutorial covered [Chapter 1: Software for Modeling](https://www.tmwr.org/software-modeling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how well-designed modeling software prevents latent methodological errors, how descriptive, inferential, and predictive models are defined by how they are used rather than their equations, and how exploratory data analysis, feature engineering, and residual diagnostics drive iterative model improvement.
+This tutorial covered [Chapter 1: Software for Modeling](https://www.tmwr.org/software-modeling.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You learned how descriptive, inferential, and predictive models differ by purpose, and how exploring the data, engineering features, and checking errors improve a model in cycles.
 
-For deeper perspectives on algorithmic prediction versus parametric data modeling, read Leo Breiman's 2001 paper [Statistical Modeling: The Two Cultures](https://projecteuclid.org/journals/statistical-science/volume-16/issue-3/Statistical-Modeling--The-Two-Cultures-with-comments-and-a/10.1214/ss/1009213726.full) and Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection: A Practical Approach for Predictive Models*](https://bookdown.org/max/FES/), which develops the full Chicago transit ridership analysis.
+For more, read Leo Breiman's [Statistical Modeling: The Two Cultures](https://projecteuclid.org/journals/statistical-science/volume-16/issue-3/Statistical-Modeling--The-Two-Cultures-with-comments-and-a/10.1214/ss/1009213726.full) and Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection*](https://bookdown.org/max/FES/), which develops the full Chicago analysis.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1268,7 +1343,7 @@ Your answer should look like `https://github.com/your-github-username/software-f
 
 ###
 
-Your `analysis.qmd` pairs a taxonomy of descriptive, inferential, and predictive models on 2,930 Ames home sales with a two-cycle feature-engineering workflow on 5,698 days of Chicago transit ridership.
+A small p-value and an accurate prediction answer different questions. The Ames models showed that a highly significant predictor can still predict poorly.
 
 ### Exercise 2
 
@@ -1296,7 +1371,7 @@ Your answer should look like `https://your-github-username.github.io/software-fo
 
 ###
 
-Choosing modeling tools designed around the Pit of Success—and pairing statistical summaries with out-of-sample predictive checks—lays the foundation for every **tidymodels** workflow in the chapters ahead.
+Software built on the *Pit of Success* principle makes good practice the easy path. **tidymodels**, for example, estimates preprocessing on the training data only, so test data cannot leak in.
 
 ## Your Answers
 

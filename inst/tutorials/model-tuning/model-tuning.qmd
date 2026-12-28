@@ -32,7 +32,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 12: Model Tuning and the Dangers of Overfitting](https://www.tmwr.org/tuning.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how structural tuning parameters differ from directly estimated model coefficients, why metric choice and model complexity govern overfitting, and how to tag, inspect, update, and finalize tuning parameter sets with **[tune](https://tune.tidymodels.org/)** and **[dials](https://dials.tidymodels.org/)**.
+This tutorial covers [Chapter 12: Model Tuning and the Dangers of Overfitting](https://www.tmwr.org/tuning.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will see how the choice of metric and model complexity affect overfitting, and how **[tune](https://tune.tidymodels.org/)** and **[dials](https://dials.tidymodels.org/)** handle tuning parameters. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -70,7 +70,7 @@ analysis_files
 
 ###
 
-Ordinary linear regression estimates its intercept $\hat{\beta}_0$ and slope $\hat{\beta}_1$ directly from closed-form formulas on the training data, whereas *tuning parameters* (or *hyperparameters*) are structural or optimization settings—such as the neighbor count $K$ in $K$-nearest neighbors—that cannot be solved analytically from the data alone.
+Ordinary linear regression estimates its intercept and slope directly from the training data. *Tuning parameters*, or *hyperparameters*, such as the number of neighbors in K-nearest neighbors, cannot be estimated directly from the data.
 
 ### Exercise 2
 
@@ -101,15 +101,15 @@ library(scales)
 
 ###
 
-Loading **tidymodels** attaches the core modeling packages—including **[rsample](https://rsample.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, **tune**, **dials**, and **[modeldata](https://modeldata.tidymodels.org/)**—which provide both the benchmark datasets and the hyperparameter infrastructure used throughout Chapter 12.
+Loading **tidymodels** attaches the core modeling packages, including **[rsample](https://rsample.tidymodels.org/)**, **[parsnip](https://parsnip.tidymodels.org/)**, **[recipes](https://recipes.tidymodels.org/)**, **[workflows](https://workflows.tidymodels.org/)**, **[yardstick](https://yardstick.tidymodels.org/)**, **tune**, **dials**, and **[modeldata](https://modeldata.tidymodels.org/)**. Together they supply the data and the tuning tools this tutorial uses.
 
 ## Optimization Metrics and Overfitting
 
-Choosing a tuning parameter requires deciding what objective to optimize and measuring performance on out-of-sample data so flexible models cannot win by memorizing training noise. Using `two_class_dat` from **modeldata**, this section compares generalized linear model link functions under likelihood versus area under the ROC curve and demonstrates how adding hidden units to a **[nnet](https://cran.r-project.org/package=nnet)** single-layer neural network causes severe overfitting.
+Choosing a tuning parameter means deciding what to optimize and measuring it on data the model has not seen. This section compares link functions on `two_class_dat` and shows how a **[nnet](https://cran.r-project.org/package=nnet)** neural network overfits.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that loads `two_class_dat` from **modeldata**, splits it into `training_set` and `testing_set` using **[rsample](https://rsample.tidymodels.org/)** with random seed `91` (default 75/25 split), and prints two summary tables: one comparing row counts and `Class1` proportions across `two_class_dat`, `training_set`, and `testing_set`, and a second summarizing `n`, the means and standard deviations of predictors `A` and `B`, and their correlation within each `Class` of `training_set`. Render.
+Add a chunk that loads `two_class_dat` from **modeldata**, splits it into `training_set` and `testing_set` with seed 91, and compares the size and the share of `Class1` in all three. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -117,7 +117,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimization-metrics-and-overfitting-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads two_class_dat from modeldata, splits it into training_set and testing_set using rsample with random seed 91 (default 75/25 split), and prints two summary tables: one comparing row counts and Class1 proportions across two_class_dat, training_set, and testing_set, and a second summarizing n, the means and standard deviations of predictors A and B, and their correlation within each Class of training_set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that loads two_class_dat from modeldata, splits it into training_set and testing_set with seed 91, and compares the size and the share of Class1 in all three. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -159,11 +159,11 @@ training_set |>
 
 ###
 
-`two_class_dat` contains `791` observations (`55.2%` in `Class1`), split into `593` training points (`338` `Class1`, `255` `Class2`) and `198` test points (`50.0%` `Class1`). Predictors `A` and `B` are strongly correlated inside both classes ($r = 0.666$ in `Class1` and $r = 0.802$ in `Class2`), with `Class2` shifted higher on both `A` (`2.37` vs `1.78`) and `B` (`2.05` vs `1.14`).
+The 791 observations split into 593 for training and 198 for testing. Within each class, the predictors `A` and `B` are strongly correlated.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it creates `training_set` with random seed `91` and plots `B` against `A` colored and shaped by `Class` (using palette `"#CC6677"` and `"#88CCEE"`, partial transparency, and equal coordinate scaling to match Figure 12.1). Render.
+Replace the code after the split so that it plots `B` against `A` in `training_set`, with color and shape showing `Class`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -171,7 +171,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: optimization-metrics-and-overfitting-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it creates training_set with random seed 91 and plots B against A colored and shaped by Class (using palette \"#CC6677\" and \"#88CCEE\", partial transparency, and equal coordinate scaling to match Figure 12.1). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code after the split so that it plots B against A in training_set, with color and shape showing Class. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -206,11 +206,11 @@ ggplot(training_set, aes(x = A, y = B, color = Class, shape = Class)) +
 
 ###
 
-Not every model setting should be tuned: structural parameters like boosting iterations, neural network hidden units, PCA component counts, and generalized linear model link functions are legitimate tuning candidates, whereas Bayesian prior distributions (which encode pre-data beliefs) and random forest tree counts (which only need to be large enough—typically in the thousands—for numerical stability) should not be optimized for accuracy.
+Not every setting should be tuned. Hidden units and link functions are good candidates, but a random forest's number of trees only needs to be large enough for stable results.
 
 ### Exercise 3
 
-Classical generalized linear models relate binary event probabilities $\pi$ to linear predictors through a link function: the logit link $\log(\pi / (1 - \pi))$, the probit link $\Phi^{-1}(\pi)$, or the complementary log-log link $\log(-\log(1 - \pi))$. Replace the code in that chunk so that it fits `Class ~ A + B` on `training_set` (with random seed `91`) using **parsnip** logistic regression with the `"glm"` engine under `"logit"`, `"probit"`, and `"cloglog"` binomial links, extracts `logLik`, `AIC`, `BIC`, and `deviance` via **broom**, and sorts the table in descending order of `logLik`. Render.
+Replace the code after the split so that it fits a logistic regression of `Class` on `A` and `B` three times, with a logit, a probit, and a complementary log-log link, and compares their log-likelihoods. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -218,7 +218,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimization-metrics-and-overfitting-3
 #| echo: false
 learnr2::question(
-  "Classical generalized linear models relate binary event probabilities pi to linear predictors through a link function: the logit link, the probit link, or the complementary log-log link. Replace the code in that chunk so that it fits Class ~ A + B on training_set (with random seed 91) using parsnip logistic regression with the \"glm\" engine under \"logit\", \"probit\", and \"cloglog\" binomial links, extracts logLik, AIC, BIC, and deviance via broom, and sorts the table in descending order of logLik. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code after the split so that it fits a logistic regression of Class on A and B three times, with a logit, a probit, and a complementary log-log link, and compares their log-likelihoods. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -253,11 +253,11 @@ bind_rows(
 
 ###
 
-On the `593`-row training set, the `"logit"` link achieves the largest summed log-likelihood (`-258`) and lowest `AIC` (`521`), ahead of `"probit"` (`logLik = -262`, `AIC = 529`) and `"c-log-log"` (`logLik = -270`, `AIC = 545`). Because those likelihood sums come from the same data used to fit the coefficients, resampling is needed to judge whether the differences exceed fold-to-fold noise.
+The logit link has the largest log-likelihood, -258, ahead of probit at -262. These values come from the same data used to fit the models, so resampling is needed to judge whether the differences are real.
 
 ### Exercise 4
 
-Replace the code in that chunk so that, after creating `training_set` with random seed `91`, it creates 10-fold cross-validation with `2` repeats using random seed `1201`, evaluates `"logistic"`, `"probit"`, and `"c-log-log"` models on `Class ~ A + B` using **yardstick** ROC AUC and mean log-loss, negates `mn_log_loss` so larger values represent higher average log-likelihood, and summarizes `mean`, `std_err`, and approximate 90% confidence bounds (`mean +/- 1.645 * std_err`) by `model` and `.metric`. Render.
+Replace the code after the split so that it compares the three links with 10-fold cross-validation, repeated twice, using seed 1201. Show the mean and a 90% interval for ROC AUC and for log-likelihood. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -265,7 +265,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimization-metrics-and-overfitting-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that, after creating training_set with random seed 91, it creates 10-fold cross-validation with 2 repeats using random seed 1201, evaluates \"logistic\", \"probit\", and \"c-log-log\" models on Class ~ A + B using yardstick ROC AUC and mean log-loss, negates mn_log_loss so larger values represent higher average log-likelihood, and summarizes mean, std_err, and approximate 90% confidence bounds (mean +/- 1.645 * std_err) by model and .metric. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code after the split so that it compares the three links with 10-fold cross-validation, repeated twice, using seed 1201. Show the mean and a 90% interval for ROC AUC and for log-likelihood. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -310,11 +310,11 @@ bind_rows(
 
 ###
 
-Note the scale change: **broom** reports the *summed* training log-likelihood (`-258` to `-270`), whereas negating **yardstick** mean log-loss estimates the *per-observation average* binomial log-likelihood (`-0.444` for `"logistic"`, `-0.453` for `"probit"`, and `-0.467` for `"c-log-log"`). Meanwhile, resampled `roc_auc` is virtually identical across all three links (`0.881`, `0.880`, and `0.881`).
+With its sign flipped, mean log-loss is the average log-likelihood per observation, so the logistic link scores -0.444 here instead of the summed -258 from before. Resampled ROC AUC is almost the same for all three links.
 
 ### Exercise 5
 
-Replace the code in that chunk so that it plots those resampled 90% confidence intervals side-by-side with **patchwork**: the left panel showing binomial log-likelihood (negated `mn_log_loss`) and the right panel showing `roc_auc` across `"logistic"`, `"probit"`, and `"c-log-log"`, matching Figures 12.2 and 12.3. Render.
+Replace the code in that chunk so that it plots the 90% intervals for each link, with log-likelihood in one panel and ROC AUC in a second panel beside it. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -322,7 +322,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: optimization-metrics-and-overfitting-5
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it plots those resampled 90% confidence intervals side-by-side with patchwork: the left panel showing binomial log-likelihood (negated mn_log_loss) and the right panel showing roc_auc across \"logistic\", \"probit\", and \"c-log-log\", matching Figures 12.2 and 12.3. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots the 90% intervals for each link, with log-likelihood in one panel and ROC AUC in a second panel beside it. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -392,11 +392,11 @@ p_ll + p_roc
 
 ###
 
-Different metrics measure different aspects of fit quality: binomial log-likelihood penalizes poorly calibrated probabilities and favors `"logistic"` (`-0.444`) over `"c-log-log"` (`-0.467`), whereas `roc_auc` depends only on the rank ordering of predicted probabilities across thresholds (`0.880` to `0.881` for every linear link).
+Log-likelihood penalizes poorly calibrated probabilities, so it favors the logistic link. ROC AUC depends only on how the predicted probabilities rank the observations, so it cannot tell the three links apart.
 
 ### Exercise 6
 
-Replace the code in that chunk so that it fits `"logit"`, `"probit"`, and `"c-log-log"` models on `training_set` (with random seed `91`), predicts `Class1` probabilities over a `100` by `100` grid spanning `A` from `0.4` to `4.0` and `B` from `0.14` to `3.9`, and overlays the three `0.5` probability contour lines (distinguished by line type) on the `198`-row `testing_set` scatter plot to reproduce Figure 12.4. Render.
+Replace the code in that chunk so that it draws each link's 0.5 probability boundary over a scatter plot of `testing_set`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -404,7 +404,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: optimization-metrics-and-overfitting-6
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it fits \"logit\", \"probit\", and \"c-log-log\" models on training_set (with random seed 91), predicts Class1 probabilities over a 100 by 100 grid spanning A from 0.4 to 4.0 and B from 0.14 to 3.9, and overlays the three 0.5 probability contour lines (distinguished by line type) on the 198-row testing_set scatter plot to reproduce Figure 12.4. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it draws each link's 0.5 probability boundary over a scatter plot of testing_set. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -461,11 +461,11 @@ bind_rows(
 
 ###
 
-Because all three links are monotone transformations of a linear predictor $\beta_0 + \beta_1 A + \beta_2 B$, their `0.5` probability contours are straight lines with nearly identical slopes: `"logit"` and `"probit"` both reach `81.3%` test accuracy (`0.908` and `0.907` test ROC AUC), while `"c-log-log"` shifts its intercept slightly (`79.8%` test accuracy, `0.907` test ROC AUC).
+Each link turns a linear combination of `A` and `B` into a probability, so each boundary is a straight line. Logit and probit both reach 81.3% test accuracy, and c-log-log reaches 79.8%.
 
 ### Exercise 7
 
-*Overfitting* arises when a tuning parameter adds enough structural flexibility for a model to memorize chance patterns in the training data that fail to generalize. Replace the code in that chunk so that (after splitting `two_class_dat` with random seed `91`) it builds a **workflows** pipeline combining predictor normalization (`A` and `B`) with a classification multilayer perceptron (`"nnet"` engine, `1000` epochs, and `hidden_units` marked for tuning), fits that workflow on `training_set` with random seed `27` for each `hidden_units` value in `1`, `2`, `4`, `8`, `14`, and `20`, and tabulates `train_roc_auc`, `test_roc_auc`, and `gap = train_roc_auc - test_roc_auc`. Render.
+Replace the code after the split so that it fits a neural network, with `A` and `B` normalized, using 1, 2, 4, 8, 14, and 20 hidden units. Use seed 27 and 1,000 epochs. Compare ROC AUC on `training_set` and `testing_set`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -473,7 +473,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimization-metrics-and-overfitting-7
 #| echo: false
 learnr2::question(
-  "Overfitting arises when a tuning parameter adds enough structural flexibility for a model to memorize chance patterns in the training data that fail to generalize. Replace the code in that chunk so that (after splitting two_class_dat with random seed 91) it builds a workflows pipeline combining predictor normalization (A and B) with a classification multilayer perceptron (\"nnet\" engine, 1000 epochs, and hidden_units marked for tuning), fits that workflow on training_set with random seed 27 for each hidden_units value in 1, 2, 4, 8, 14, and 20, and tabulates train_roc_auc, test_roc_auc, and gap = train_roc_auc - test_roc_auc. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code after the split so that it fits a neural network, with A and B normalized, using 1, 2, 4, 8, 14, and 20 hidden units. Use seed 27 and 1,000 epochs. Compare ROC AUC on training_set and testing_set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -520,11 +520,11 @@ map_dfr(c(1L, 2L, 4L, 8L, 14L, 20L), function(u) {
 
 ###
 
-With `1` hidden unit, a sigmoidal neural network behaves like logistic regression (`train_roc_auc = 0.883`, `test_roc_auc = 0.909`). As hidden units grow from `2` (`test_roc_auc = 0.914`) up to `20`, training ROC AUC climbs steadily to `0.944` while test ROC AUC drops to `0.855` (`0.836` at `14` units), opening an optimism gap of `0.0887` (`0.102` at `14` units).
+*Overfitting* happens when a model gains enough flexibility to memorize chance patterns in the training data. As hidden units grow to 20, training ROC AUC climbs to 0.944 while test ROC AUC falls to 0.855.
 
 ### Exercise 8
 
-Replace the code in that chunk so that it reshapes `train_roc_auc` and `test_roc_auc` across `hidden_units` (`1`, `2`, `4`, `8`, `14`, `20`) into long format and plots two connected line-and-point curves comparing `"Training Set"` and `"Test Set"` ROC AUC as hidden units increase. Render.
+Replace the code in that chunk so that it plots training and test ROC AUC against the number of hidden units, one line for each. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -532,7 +532,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: optimization-metrics-and-overfitting-8
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it reshapes train_roc_auc and test_roc_auc across hidden_units (1, 2, 4, 8, 14, 20) into long format and plots two connected line-and-point curves comparing \"Training Set\" and \"Test Set\" ROC AUC as hidden units increase. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots training and test ROC AUC against the number of hidden units, one line for each. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -597,19 +597,44 @@ map_dfr(c(1L, 2L, 4L, 8L, 14L, 20L), function(u) {
 
 ###
 
-Because a single-layer sigmoid network with enough hidden units is a universal function approximator, repredicting the training set always rewards maximum complexity (`0.944` at `20` units), whereas out-of-sample performance peaks at `2` hidden units (`0.914`) and deteriorates sharply past `4` units (`0.907`).
+Repredicting the training set always rewards the most complex model. Performance on new data peaks at 2 hidden units, with a test ROC AUC of 0.914.
 
 ### Exercise 9
 
-In practice, you cannot touch `testing_set` while choosing hyperparameters—you must detect overfitting quantitatively using resampling inside `training_set`. Replace the code in that chunk so that (after creating `training_set` with random seed `91`) it creates 5-fold cross-validation on `training_set` with random seed `1202` and tunes the normalized neural network workflow (`epochs = 500`) across `hidden_units` equal to `1`, `2`, `4`, `8`, `14`, and `20`, collecting mean resampled `roc_auc` and `mn_log_loss`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is overfitting?
 
 ```{r}
 #| label: optimization-metrics-and-overfitting-9
 #| echo: false
 learnr2::question(
-  "In practice, you cannot touch testing_set while choosing hyperparameters—you must detect overfitting quantitatively using resampling inside training_set. Replace the code in that chunk so that (after creating training_set with random seed 91) it creates 5-fold cross-validation on training_set with random seed 1202 and tunes the normalized neural network workflow (epochs = 500) across hidden_units equal to 1, 2, 4, 8, 14, and 20, collecting mean resampled roc_auc and mn_log_loss. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is overfitting?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Overfitting is when a model is flexible enough to memorize chance patterns in the training data. It then looks better on the training set than on new data, as the neural network with 20 hidden units did.
+
+###
+
+The test set must stay untouched while a tuning parameter is being chosen. Resampling inside the training set supplies the out-of-sample estimates instead.
+
+### Exercise 10
+
+Replace the code after the split so that it estimates ROC AUC and log-loss for the same hidden units with 5-fold cross-validation on `training_set`. Use seed 1202 for the folds and 500 epochs. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: optimization-metrics-and-overfitting-10
+#| echo: false
+learnr2::question(
+  "Replace the code after the split so that it estimates ROC AUC and log-loss for the same hidden units with 5-fold cross-validation on training_set. Use seed 1202 for the folds and 500 epochs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -618,7 +643,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimization-metrics-and-overfitting-9-answer
+#| label: optimization-metrics-and-overfitting-10-answer
 #| echo: true
 data(two_class_dat, package = "modeldata")
 
@@ -651,19 +676,19 @@ mlp_cv_wflow |>
 
 ###
 
-Without ever looking at `testing_set`, 5-fold cross-validation flags the overfitting immediately: resampled `roc_auc` falls from `0.882` at `1` hidden unit (`0.873` at `2` units) down to `0.769` at `20` hidden units, while resampled `mn_log_loss` worsens from `0.516` to `0.557`.
+Without ever touching `testing_set`, cross-validation flags the overfitting. Resampled ROC AUC falls from 0.882 with 1 hidden unit to 0.769 with 20.
 
-### Exercise 10
+### Exercise 11
 
-Replace the code in that chunk with a polished two-row faceted **patchwork** figure reproducing Figure 12.5: fit the normalized `"nnet"` workflow (`epochs = 1000`, random seed `27`) for `1`, `4`, and `20` hidden units on `training_set`, compute predicted `Class1` probabilities across the `100` by `100` `(A, B)` grid, and display the `0.5` probability contours overlaid on `Training Set (n = 593)` in the top row and `Test Set (n = 198)` in the bottom row, with a clear title, subtitle, axis labels, shared legend, and data-source caption. Render.
+Replace the code in that chunk with the 0.5 probability boundaries for networks with 1, 4, and 20 hidden units, over the training set in the top row and the test set below. Use seed 27 and 1,000 epochs. Add a title, subtitle, and caption, with a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: optimization-metrics-and-overfitting-10
+#| label: optimization-metrics-and-overfitting-11
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk with a polished two-row faceted patchwork figure reproducing Figure 12.5: fit the normalized \"nnet\" workflow (epochs = 1000, random seed 27) for 1, 4, and 20 hidden units on training_set, compute predicted Class1 probabilities across the 100 by 100 (A, B) grid, and display the 0.5 probability contours overlaid on Training Set (n = 593) in the top row and Test Set (n = 198) in the bottom row, with a clear title, subtitle, axis labels, shared legend, and data-source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with the 0.5 probability boundaries for networks with 1, 4, and 20 hidden units, over the training set in the top row and the test set below. Use seed 27 and 1,000 epochs. Add a title, subtitle, and caption, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -674,7 +699,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimization-metrics-and-overfitting-10-answer
+#| label: optimization-metrics-and-overfitting-11-answer
 #| echo: true
 #| fig-alt: "Two-row by three-column faceted contour plot comparing neural network decision boundaries for 1 hidden unit, 4 hidden units, and 20 hidden units on the Training Set (n = 593, top row) and Test Set (n = 198, bottom row). With 1 unit the boundary is a clean straight line, with 4 units it loops upward to capture an isolated Class1 training point, and with 20 units it carves convoluted islands around training noise that misclassify test points."
 data(two_class_dat, package = "modeldata")
@@ -753,9 +778,34 @@ p_te <- ggplot(boundary_preds, aes(x = A, y = B)) +
 
 ###
 
-At `4` hidden units, a single isolated `Class1` training observation in the upper-right corner already pulls an unrealistic lobe into `Class2` territory, and by `20` hidden units the network carves isolated islands around training points (`0.944` train ROC AUC vs `0.855` test ROC AUC) that do not exist in the test set.
+At 4 hidden units, one isolated `Class1` training point already pulls a lobe of the boundary into `Class2` territory. At 20 units, the network carves islands around training points that do not exist in the test set.
 
-### Exercise 11
+### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: optimization-metrics-and-overfitting-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the 0.5 probability boundaries of neural networks with 1, 4, and 20 hidden units, over the training set in the top row and the test set below. With 1 unit the boundary is a straight line, and with 20 units it twists around single training points that the test set does not share.
+
+###
+
+A neural network with 1 hidden unit behaves much like logistic regression. That is why its boundary is a straight line.
+
+### Exercise 13
 
 Commit and push your work from this section with a clear message such as:
 
@@ -766,7 +816,7 @@ Add link-function metric comparison and neural network overfitting plot
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: optimization-metrics-and-overfitting-11
+#| label: optimization-metrics-and-overfitting-13
 #| echo: false
 learnr2::question(
   "Commit and push your work from this section with a clear message such as: Add link-function metric comparison and neural network overfitting plot In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -784,15 +834,15 @@ a4c81e2 Add link-function metric comparison and neural network overfitting plot
 
 ###
 
-Saving clean checkpoints after each modeling stage keeps your reproducible Quarto report aligned with your version history before you start building multi-parameter tuning specifications.
+A tuning parameter cannot be estimated from the training data alone. Its value is chosen by comparing how each candidate performs on data the model did not see.
 
 ## Tuning Parameters in tidymodels
 
-Hyperparameter optimization generally follows one of two strategies: *grid search* (evaluating a predefined set of candidate combinations, such as a regular factorial grid or a space-filling design) or *iterative search* (sequentially proposing new candidates based on prior results, or combining an initial grid with sequential refinement). Before executing either search in Chapters 13 and 14, this section uses the Ames housing data to show how **parsnip**, **recipes**, **workflows**, **tune**, and **dials** mark, extract, update, finalize, and transform tuning parameters.
+Tuning parameters are searched either with a *grid search* of candidates set in advance or with an *iterative search* that proposes new ones as it goes. This section uses the Ames data to show how **tune** and **dials** mark, update, and finalize those parameters.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that loads `ames` from **modeldata**, converts `Sale_Price` to base-10 logarithms, creates an 80/20 split stratified on `Sale_Price` with random seed `502` to form `ames_train`, defines a regression single-layer neural network specification (`"nnet"` engine) with `hidden_units` marked for tuning, and prints the row count of `ames_train`, the bare `tune` call expression, and the parameter set tibble extracted from that model specification. Render.
+Start a new chunk that puts `Sale_Price` in `ames` on the log-10 scale and creates `ames_train`, an 80/20 split stratified on `Sale_Price` with seed 502. Define a regression neural network, `neural_net_spec`, with `hidden_units` marked for tuning, and print its tuning parameters. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -800,7 +850,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that loads ames from modeldata, converts Sale_Price to base-10 logarithms, creates an 80/20 split stratified on Sale_Price with random seed 502 to form ames_train, defines a regression single-layer neural network specification (\"nnet\" engine) with hidden_units marked for tuning, and prints the row count of ames_train, the bare tune call expression, and the parameter set tibble extracted from that model specification. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that puts Sale_Price in ames on the log-10 scale and creates ames_train, an 80/20 split stratified on Sale_Price with seed 502. Define a regression neural network, neural_net_spec, with hidden_units marked for tuning, and print its tuning parameters. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -829,11 +879,11 @@ extract_parameter_set_dials(neural_net_spec) |> as_tibble()
 
 ###
 
-`ames_train` contains `2,342` homes across `74` columns, and calling `tune` returns an unevaluated expression rather than a number. Parsing `neural_net_spec` discovers `1` tunable `model_spec` parameter (`hidden_units`) paired with a complete numeric parameter object `nparam[+]`.
+`tune()` returns an unevaluated expression, not a number. It marks `hidden_units` as a placeholder, so the parameter set lists 1 tunable parameter from the model specification.
 
 ### Exercise 2
 
-When a recipe tunes the same type of step on multiple predictors—such as separate natural splines on `Longitude` and `Latitude`—passing a custom character string inside `tune` gives each parameter a unique identifier. Replace the code in that chunk so that (after creating `ames_train` with random seed `502`) it builds `ames_rec` for `Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude` with base-10 log `Gr_Liv_Area`, `Neighborhood` collapsing with tuned `threshold`, dummy variables for nominal predictors, interaction between `Gr_Liv_Area` and `Bldg_Type_` dummies, and natural splines on `Longitude` (`"longitude df"`) and `Latitude` (`"latitude df"`), printing the extracted parameter set as a tibble. Render.
+Replace the code after the split with a recipe, `ames_rec`, that tunes how rare neighborhoods are pooled and fits splines to `Longitude` and `Latitude`, with degrees of freedom tuned under the IDs `longitude df` and `latitude df`. Print its tuning parameters. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -841,7 +891,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-2
 #| echo: false
 learnr2::question(
-  "When a recipe tunes the same type of step on multiple predictors—such as separate natural splines on Longitude and Latitude—passing a custom character string inside tune gives each parameter a unique identifier. Replace the code in that chunk so that (after creating ames_train with random seed 502) it builds ames_rec for Sale_Price ~ Neighborhood + Gr_Liv_Area + Year_Built + Bldg_Type + Latitude + Longitude with base-10 log Gr_Liv_Area, Neighborhood collapsing with tuned threshold, dummy variables for nominal predictors, interaction between Gr_Liv_Area and Bldg_Type_ dummies, and natural splines on Longitude (\"longitude df\") and Latitude (\"latitude df\"), printing the extracted parameter set as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code after the split with a recipe, ames_rec, that tunes how rare neighborhoods are pooled and fits splines to Longitude and Latitude, with degrees of freedom tuned under the IDs longitude df and latitude df. Print its tuning parameters. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -874,11 +924,11 @@ extract_parameter_set_dials(ames_rec) |> as_tibble()
 
 ###
 
-The extracted parameter set contains `3` recipe parameters: `threshold` (`id = "threshold"` from `step_other`) and two `deg_free` rows distinguished by `id = "longitude df"` and `id = "latitude df"` so longitude and latitude splines can adopt different levels of smoothness.
+Giving each spline its own ID lets longitude and latitude take different amounts of smoothness. The parameter set lists 3 recipe parameters: `threshold` and two `deg_free` rows.
 
 ### Exercise 3
 
-Replace the code in that chunk so that it combines `ames_rec` and `neural_net_spec` into a **workflows** object, extracts the joint parameter set `wflow_param`, prints `wflow_param` as a tibble, and prints the individual **dials** parameter objects for `"hidden_units"`, `"threshold"`, and `"longitude df"`. Render.
+Change the code so that it combines `neural_net_spec` and `ames_rec` into a workflow, saves its tuning parameters as `wflow_param`, and prints the ranges of `hidden_units`, `threshold`, and `longitude df`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -886,7 +936,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it combines ames_rec and neural_net_spec into a workflows object, extracts the joint parameter set wflow_param, prints wflow_param as a tibble, and prints the individual dials parameter objects for \"hidden_units\", \"threshold\", and \"longitude df\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it combines neural_net_spec and ames_rec into a workflow, saves its tuning parameters as wflow_param, and prints the ranges of hidden_units, threshold, and longitude df. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -931,11 +981,11 @@ extract_parameter_dials(wflow_param, "longitude df")
 
 ###
 
-Combining the recipe and model specification yields `4` parameters (`1` from `model_spec` and `3` from `recipe`—note that neural networks already capture nonlinearities, so Chapter 12 pairs splines with an MLP purely to illustrate joint parameter extraction). By default, `hidden_units` spans `[1, 10]`, `threshold` spans `[0, 0.1]`, and spline `deg_free` invokes `spline_degree` over `[1, 15]`.
+The workflow collects all 4 tuning parameters, from the model and the recipe. Each comes with a default range, such as 1 to 10 for `hidden_units`.
 
 ### Exercise 4
 
-Replace the code in that chunk so that it extracts the parameter set from `ames_rec`, updates `threshold` in place to span `[0.8, 1.0]` and `"longitude df"` to span `[2, 20]` spline degrees, and prints the updated parameter objects for `"threshold"` and `"longitude df"`. Render.
+Replace the code after `ames_rec` so that it changes the range of `threshold` to 0.8 to 1 and of `longitude df` to 2 to 20, then prints both parameters. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -943,7 +993,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it extracts the parameter set from ames_rec, updates threshold in place to span [0.8, 1.0] and \"longitude df\" to span [2, 20] spline degrees, and prints the updated parameter objects for \"threshold\" and \"longitude df\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code after ames_rec so that it changes the range of threshold to 0.8 to 1 and of longitude df to 2 to 20, then prints both parameters. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -983,11 +1033,11 @@ extract_parameter_dials(updated_rec_param, "longitude df")
 
 ###
 
-Updating a parameter set in place alters `threshold` from `[0, 0.1]` to `[0.8, 1]` and `"longitude df"` from `[1, 15]` to `[2, 20]`, ready to pass into any **tune** grid or iterative search function without modifying the recipe itself.
+Updating a parameter set changes the candidate ranges without touching the recipe itself. Any **tune** search function can take the updated set.
 
 ### Exercise 5
 
-**parsnip** distinguishes harmonized *main arguments* (such as `trees`, `min_n`, and `mtry` in random forests) from *engine-specific arguments* passed when setting the engine (such as `regularization.factor` for gain penalization in **[ranger](https://cran.r-project.org/package=ranger)**). Replace the code in that chunk so that it defines a regression random forest specification `rf_spec` with `mtry` marked for tuning and engine `"ranger"` configured with `regularization.factor` marked for tuning under ID `"regularization"`, extracts `rf_param`, and prints `rf_param` as a tibble along with both extracted parameter objects. Render.
+Replace the code in that chunk with a regression random forest, `rf_spec`, that tunes `mtry` and the **[ranger](https://cran.r-project.org/package=ranger)** engine's `regularization.factor`, under the ID `regularization`. Save its tuning parameters as `rf_param` and print them. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -995,7 +1045,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-5
 #| echo: false
 learnr2::question(
-  "parsnip distinguishes harmonized main arguments (such as trees, min_n, and mtry in random forests) from engine-specific arguments passed when setting the engine (such as regularization.factor for gain penalization in ranger). Replace the code in that chunk so that it defines a regression random forest specification rf_spec with mtry marked for tuning and engine \"ranger\" configured with regularization.factor marked for tuning under ID \"regularization\", extracts rf_param, and prints rf_param as a tibble along with both extracted parameter objects. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a regression random forest, rf_spec, that tunes mtry and the ranger engine's regularization.factor, under the ID regularization. Save its tuning parameters as rf_param and print them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1018,11 +1068,11 @@ extract_parameter_dials(rf_param, "regularization")
 
 ###
 
-Notice `nparam[?]` versus `nparam[+]`: engine-specific `"regularization"` (`component_id = "engine"`) already has a complete `[0, 1]` range, whereas main parameter `mtry` (`# Randomly Selected Predictors`) prints `Range: [1, ?]` because its upper bound depends on the number of predictor columns in the training data.
+`mtry` is a main argument that every random forest engine shares, while `regularization.factor` belongs to **ranger** alone. The upper end of the `mtry` range is unknown, because it depends on the number of predictors.
 
 ### Exercise 6
 
-One way to resolve an incomplete `nparam[?]` range is to supply the upper bound manually when you already know the predictor count. Replace the code in that chunk so that it updates `rf_param` to set `mtry` over `[1, 70]` and prints both the updated parameter set tibble and the extracted `"mtry"` parameter object. Render.
+Change the code so that it sets the range of `mtry` to 1 to 70 and prints the updated parameter. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1030,7 +1080,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-6
 #| echo: false
 learnr2::question(
-  "One way to resolve an incomplete nparam[?] range is to supply the upper bound manually when you already know the predictor count. Replace the code in that chunk so that it updates rf_param to set mtry over [1, 70] and prints both the updated parameter set tibble and the extracted \"mtry\" parameter object. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it sets the range of mtry to 1 to 70 and prints the updated parameter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1054,11 +1104,11 @@ extract_parameter_dials(rf_param_manual, "mtry")
 
 ###
 
-Supplying `[1, 70]` converts `mtry` from `nparam[?]` to `nparam[+]` with `Range: [1, 70]`, though manual updates become error-prone whenever a preprocessing recipe adds dummy columns or collapses features via PCA.
+Supplying the upper bound by hand completes the range. Manual updates become error-prone when a recipe adds dummy columns or replaces predictors with principal components.
 
 ### Exercise 7
 
-When a workflow includes preprocessing steps that change the column count—such as replacing square-footage columns (`"SF"`) with principal components capturing `95%` of their variance—**dials** can prep the recipe once on `ames_train` to discover the exact post-recipe predictor count automatically. Replace the code in that chunk so that (after creating `ames_train` with random seed `502`) it builds `pca_rec` on `Sale_Price ~ .` normalizing columns containing `"SF"` and extracting PCA components with `threshold = 0.95`, combines `pca_rec` with `rf_spec` in a workflow, finalizes the extracted parameter set against `ames_train`, and prints the finalized tibble and `"mtry"` object. Render.
+Replace the code in that chunk with a workflow that pairs `rf_spec` with a recipe predicting `Sale_Price` from all columns, which turns the columns containing `SF` into principal components keeping 95% of their variance. Let `ames_train` set the range of `mtry`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1066,7 +1116,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-7
 #| echo: false
 learnr2::question(
-  "When a workflow includes preprocessing steps that change the column count—such as replacing square-footage columns (\"SF\") with principal components capturing 95% of their variance—dials can prep the recipe once on ames_train to discover the exact post-recipe predictor count automatically. Replace the code in that chunk so that (after creating ames_train with random seed 502) it builds pca_rec on Sale_Price ~ . normalizing columns containing \"SF\" and extracting PCA components with threshold = 0.95, combines pca_rec with rf_spec in a workflow, finalizes the extracted parameter set against ames_train, and prints the finalized tibble and \"mtry\" object. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a workflow that pairs rf_spec with a recipe predicting Sale_Price from all columns, which turns the columns containing SF into principal components keeping 95% of their variance. Let ames_train set the range of mtry. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1103,11 +1153,11 @@ extract_parameter_dials(finalized_param, "mtry")
 
 ###
 
-Executing `pca_rec` on `ames_train` replaces the square-footage predictors with principal components leaving `74` predictor columns in total, so finalizing sets `mtry` to `nparam[+]` with `Range: [1, 74]`.
+Finalizing runs the recipe on `ames_train` and counts the predictor columns it produces, 74 here. So `mtry` gets the complete range of 1 to 74.
 
 ### Exercise 8
 
-Nonnegative regularization parameters like `penalty` vary across many orders of magnitude, so **dials** stores their range in base-10 log units (`[-10, 0]`, meaning $10^{-10}$ to $10^0 = 1$) by default. Replace the code in that chunk so that it prints the default `penalty` parameter object, then draws `1,000` random values with random seed `1203` under three setups—`"Log10 scale: [-1, 0]"`, `"Mistaken raw inputs: [0.1, 1.0]"` (forgetting the log-10 transform), and `"Natural scale: trans = NULL, [0.1, 1.0]"`—summarizing `min_val`, `q25_val`, `median_val`, and `max_val` for each. Render.
+Replace the code in that chunk so that, with seed 1203, it samples 1,000 penalties three ways: log-10 bounds of -1 and 0, the bounds 0.1 and 1 passed to the log scale by mistake, and 0.1 to 1 with no transformation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1115,7 +1165,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-8
 #| echo: false
 learnr2::question(
-  "Nonnegative regularization parameters like penalty vary across many orders of magnitude, so dials stores their range in base-10 log units ([-10, 0], meaning 10^-10 to 10^0 = 1) by default. Replace the code in that chunk so that it prints the default penalty parameter object, then draws 1,000 random values with random seed 1203 under three setups—\"Log10 scale: [-1, 0]\", \"Mistaken raw inputs: [0.1, 1.0]\" (forgetting the log-10 transform), and \"Natural scale: trans = NULL, [0.1, 1.0]\"—summarizing min_val, q25_val, median_val, and max_val for each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that, with seed 1203, it samples 1,000 penalties three ways: log-10 bounds of -1 and 0, the bounds 0.1 and 1 passed to the log scale by mistake, and 0.1 to 1 with no transformation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1152,11 +1202,11 @@ tibble(
 
 ###
 
-Passing `[-1, 0]` on the `log-10` scale samples penalties between `0.100` and `0.998` with geometric-centered median `0.346`, whereas mistakenly passing `[0.1, 1.0]` without `trans = NULL` exponentiates those bounds to $10^{0.1} = 1.26$ and $10^{1.0} = 9.98$ (median `3.72`).
+**dials** stores the range of `penalty` in log-10 units, so its bounds are exponents. Passing natural bounds by mistake gives penalties between 1.26 and 9.98.
 
 ### Exercise 9
 
-Replace the code in that chunk so that, with random seed `1205`, it samples `1,000` values from `"Log-10 Transformed"` over `[-5, 0]` and `1,000` values from `"Natural Units (trans = NULL)"` over `[10^-5, 1]` and plots faceted histograms on a base-10 logarithmic x-axis (`25` bins) showing how each scale distributes candidate penalties from $10^{-5}$ to $1$. Render.
+Replace the code in that chunk so that, with seed 1205, it samples 1,000 penalties between 0.00001 and 1 on the log-10 scale and 1,000 on the natural scale, and compares them in histograms on a log x-axis. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1164,7 +1214,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: tuning-parameters-in-tidymodels-9
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that, with random seed 1205, it samples 1,000 values from \"Log-10 Transformed\" over [-5, 0] and 1,000 values from \"Natural Units (trans = NULL)\" over [10^-5, 1] and plots faceted histograms on a base-10 logarithmic x-axis (25 bins) showing how each scale distributes candidate penalties from 10^-5 to 1. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that, with seed 1205, it samples 1,000 penalties between 0.00001 and 1 on the log-10 scale and 1,000 on the natural scale, and compares them in histograms on a log x-axis. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1203,11 +1253,11 @@ bind_rows(
 
 ###
 
-Without a logarithmic transformation, uniform sampling over $[10^{-5}, 1]$ crowds `89.2%` of candidates above `0.1` (median `0.500`) and leaves just `1.0%` below `0.01`, whereas `log-10` sampling allocates `61.8%` of candidates below `0.01` (median `0.00248`) so every order of magnitude gets equal coverage.
+Uniform sampling in natural units puts 89.2% of candidates above 0.1 and only 1.0% below 0.01. Sampling on the log scale gives every order of magnitude equal coverage.
 
 ### Exercise 10
 
-Chapter 12 contrasts regular factorial grids against *space-filling designs*, which spread candidate points across the parameter space so no two points sit redundantly close or share identical coordinate projections. Replace the code in that chunk so that it creates a two-parameter **dials** set combining `threshold` over `[0, 0.1]` and `penalty` over `[-5, 0]`, builds both a `5`-level regular grid and a `25`-point space-filling grid (with random seed `1204`), and summarizes total candidate points alongside the number of unique `threshold` and `penalty` values tested by each design. Render.
+Replace the code in that chunk so that it makes two grids of 25 candidates over `threshold` from 0 to 0.1 and `penalty` from 0.00001 to 1, one regular and one space-filling with seed 1204. Count the distinct values each grid tests. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1215,7 +1265,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tuning-parameters-in-tidymodels-10
 #| echo: false
 learnr2::question(
-  "Chapter 12 contrasts regular factorial grids against space-filling designs, which spread candidate points across the parameter space so no two points sit redundantly close or share identical coordinate projections. Replace the code in that chunk so that it creates a two-parameter dials set combining threshold over [0, 0.1] and penalty over [-5, 0], builds both a 5-level regular grid and a 25-point space-filling grid (with random seed 1204), and summarizes total candidate points alongside the number of unique threshold and penalty values tested by each design. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it makes two grids of 25 candidates over threshold from 0 to 0.1 and penalty from 0.00001 to 1, one regular and one space-filling with seed 1204. Count the distinct values each grid tests. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1248,11 +1298,11 @@ bind_rows(
 
 ###
 
-For the exact same budget of `25` model evaluations, the regular factorial grid tests only `5` distinct values of `threshold` and `5` distinct values of `penalty`, whereas the space-filling design tests `25` distinct values of each parameter across the two-dimensional space.
+A *space-filling design* spreads candidates across the parameter space so that no two share a coordinate. For the same 25 evaluations, the regular grid tests 5 values of each parameter, and the space-filling design tests 25.
 
 ### Exercise 11
 
-Replace the code in that chunk with a polished faceted scatter-and-rug plot comparing `"Regular Grid (5 x 5 = 25)"` and `"Space-Filling Design (25 points)"` (with random seed `1204`) across `threshold` (`[0, 0.1]`) on the x-axis and `penalty` (`[10^-5, 1]`, plotted on a base-10 logarithmic y-axis) with marginal rug ticks on both axes, an informative title, subtitle, axis labels, and caption. Render.
+Replace the code in that chunk so that it plots the two grids side by side, with `penalty` on a log scale and rug marks showing the values tested along each axis. Add a title, subtitle, and caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1260,7 +1310,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: tuning-parameters-in-tidymodels-11
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk with a polished faceted scatter-and-rug plot comparing \"Regular Grid (5 x 5 = 25)\" and \"Space-Filling Design (25 points)\" (with random seed 1204) across threshold ([0, 0.1]) on the x-axis and penalty ([10^-5, 1], plotted on a base-10 logarithmic y-axis) with marginal rug ticks on both axes, an informative title, subtitle, axis labels, and caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk so that it plots the two grids side by side, with penalty on a log scale and rug marks showing the values tested along each axis. Add a title, subtitle, and caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1304,9 +1354,34 @@ bind_rows(
 
 ###
 
-Look at the marginal rug ticks along each axis: if model performance depends strongly on `penalty` and weakly on `threshold`, the regular grid collapses `25` runs onto just `5` distinct penalty levels, whereas the space-filling design probes `25` distinct penalty values across $[10^{-5}, 1]$ without leaving interior gaps.
+The rug marks show the difference. If performance depends strongly on `penalty`, the regular grid spends 25 runs on only 5 penalty values.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: tuning-parameters-in-tidymodels-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic compares two sets of 25 candidate points over the collapsing threshold and the penalty. The regular grid stacks its points into 5 columns and 5 rows, while the space-filling design spreads 25 distinct values along each axis.
+
+###
+
+The size of a regular grid multiplies with each parameter added. A space-filling design can keep the same number of candidates.
+
+### Exercise 13
 
 Commit and push your completed `analysis.qmd` work from this section with a clear message such as:
 
@@ -1317,7 +1392,7 @@ Add dials parameter extraction, finalization, and space-filling grid analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: tuning-parameters-in-tidymodels-12
+#| label: tuning-parameters-in-tidymodels-13
 #| echo: false
 learnr2::question(
   "Commit and push your completed analysis.qmd work from this section with a clear message such as: Add dials parameter extraction, finalization, and space-filling grid analysis In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -1336,13 +1411,13 @@ a4c81e2 Add link-function metric comparison and neural network overfitting plot
 
 ###
 
-With **tune** placeholders and finalized **dials** parameter sets in place, your workflows are ready for full grid search (Chapter 13) and sequential Bayesian or simulated annealing optimization (Chapter 14).
+A parameter set records each parameter's name, its source in the model or the recipe, and its range. That is everything a grid search or an iterative search needs.
 
 ## Summary
 
-This tutorial covered [Chapter 12: Model Tuning and the Dangers of Overfitting](https://www.tmwr.org/tuning.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how tuning parameters differ from directly estimated model coefficients, why likelihood and rank-based metrics like ROC AUC can lead to different tuning conclusions, how excess model complexity produces severe overfitting detectable through cross-validation, and how **tune** and **dials** mark, extract, update, finalize, and transform hyperparameter sets.
+This tutorial covered [Chapter 12: Model Tuning and the Dangers of Overfitting](https://www.tmwr.org/tuning.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You saw that different metrics can favor different models, that resampling detects overfitting, and that **tune** and **dials** mark, update, and finalize tuning parameters.
 
-For comprehensive reference documentation on parameter objects, transformations, and space-filling experimental designs, explore the official [dials package website](https://dials.tidymodels.org/) and Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection: A Practical Approach for Predictive Models*](https://bookdown.org/max/FES/).
+For more on parameter objects and space-filling designs, see the [dials package website](https://dials.tidymodels.org/) and Max Kuhn and Kjell Johnson's [*Feature Engineering and Selection*](https://bookdown.org/max/FES/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1368,7 +1443,7 @@ Your answer should look like `https://github.com/your-github-username/model-tuni
 
 ###
 
-Keeping hyperparameter bounds, transformations, and resampling splits inside version-controlled Quarto code guarantees that every tuning decision can be audited and reproduced from scratch.
+The chapter's main warning is that repredicting the training data always favors the most complex setting. A tuning parameter is judged on data the model has not seen.
 
 ### Exercise 2
 
@@ -1396,7 +1471,7 @@ Your answer should look like `https://your-github-username.github.io/model-tunin
 
 ###
 
-Publishing diagnostic plots of resampled performance and decision boundaries communicates both *which* hyperparameters you chose and *why* more complex settings would have overfit.
+Grid search fixes every candidate in advance. Iterative search proposes each new candidate from the results so far.
 
 ## Your Answers
 

@@ -32,7 +32,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 14: Iterative Search](https://www.tmwr.org/iterative-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will learn how to tune radial basis function support vector machines sequentially using Gaussian process Bayesian optimization, balance exploration and exploitation with acquisition functions, and navigate tuning landscapes globally with generalized simulated annealing.
+This tutorial covers [Chapter 14: Iterative Search](https://www.tmwr.org/iterative-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You will tune a support vector machine one step at a time with Bayesian optimization and with simulated annealing, two methods that use past results to choose the next candidate. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -70,7 +70,7 @@ analysis_files
 
 ###
 
-Grid search evaluates a predetermined set of candidate hyperparameter settings all at once, whereas *iterative search* analyzes existing resampling results at each step to predict which parameter values to test next.
+Grid search evaluates a fixed set of candidates all at once, while *iterative search* uses the results so far to predict which values to test next.
 
 ### Exercise 2
 
@@ -101,15 +101,15 @@ library(kernlab)
 
 ###
 
-**[tune](https://tune.tidymodels.org/)** (loaded by **tidymodels**) implements Gaussian process Bayesian optimization via `tune_bayes()`, while **finetune** provides generalized simulated annealing via `tune_sim_anneal()`.
+**[tune](https://tune.tidymodels.org/)**, loaded with **tidymodels**, runs Bayesian optimization. **finetune** adds simulated annealing.
 
 ## Bayesian optimization with support vector machines
 
-A radial basis function (RBF) support vector machine has two tuning parameters—the margin `cost` and the kernel scale `rbf_sigma`—making its two-dimensional performance surface ideal for visualizing how a Gaussian process surrogate model and an acquisition function guide sequential tuning on `cells` from **modeldata**.
+A radial basis function (RBF) support vector machine has two tuning parameters, `cost` and `rbf_sigma`. With only two, we can watch Bayesian optimization move across the parameter space as it tunes the model on `cells` from **modeldata**.
 
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that filters `cells` to its `"Train"` split (`case == "Train"`), keeps `class` and six channel-1 morphology predictors (`angle_ch_1`, `area_ch_1`, `avg_inten_ch_1`, `diff_inten_density_ch_1`, `eq_circ_diam_ch_1`, and `perim_ch_1`), draws a stratified sample `cells_train` of `200` cells per `class` (`400` rows total) with random seed `1400` so iterative resampling runs quickly, and summarizes count `n`, mean `area_ch_1`, mean `perim_ch_1`, and mean `avg_inten_ch_1` by `class`. Render.
+Add a chunk that keeps the `"Train"` cells in `cells`, with `class` and six predictors: `angle_ch_1`, `area_ch_1`, `avg_inten_ch_1`, `diff_inten_density_ch_1`, `eq_circ_diam_ch_1`, and `perim_ch_1`. With seed 1400, sample 200 cells of each `class` as `cells_train`. Show the mean area, perimeter, and intensity by `class`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -117,7 +117,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that filters cells to its \"Train\" split (case == \"Train\"), keeps class and six channel-1 morphology predictors (angle_ch_1, area_ch_1, avg_inten_ch_1, diff_inten_density_ch_1, eq_circ_diam_ch_1, and perim_ch_1), draws a stratified sample cells_train of 200 cells per class (400 rows total) with random seed 1400 so iterative resampling runs quickly, and summarizes count n, mean area_ch_1, mean perim_ch_1, and mean avg_inten_ch_1 by class. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that keeps the \"Train\" cells in cells, with class and six predictors: angle_ch_1, area_ch_1, avg_inten_ch_1, diff_inten_density_ch_1, eq_circ_diam_ch_1, and perim_ch_1. With seed 1400, sample 200 cells of each class as cells_train. Show the mean area, perimeter, and intensity by class. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -147,13 +147,15 @@ cells_train |>
   )
 ```
 
+The rest of this tutorial uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Well-segmented (`"WS"`) cells average nearly triple the channel-1 fluorescence intensity of poorly segmented (`"PS"`) cells (`200.` vs `71.3`) despite similar mean areas (`349.` vs `332.`), while `1,010` `"Test"` cells remain untouched for final evaluation.
+Well-segmented (`WS`) cells have nearly triple the mean intensity of poorly segmented (`PS`) cells, 200 against 71.3, though their mean areas are similar. The 1,010 `"Test"` cells stay untouched for the final evaluation.
 
 ### Exercise 2
 
-Keep `cells_train` defined in your chunk and replace the summary at the bottom so that it reshapes the six numeric predictors into long format and computes each predictor's minimum, median, maximum, standard deviation `sd`, and `max / median` ratio, sorted from largest `sd` to smallest. Render.
+Keep `cells_train`, and replace the summary with one row per predictor showing its minimum, median, maximum, standard deviation, and ratio of maximum to median, sorted by standard deviation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -161,7 +163,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-2
 #| echo: false
 learnr2::question(
-  "Keep cells_train defined in your chunk and replace the summary at the bottom so that it reshapes the six numeric predictors into long format and computes each predictor's minimum, median, maximum, standard deviation sd, and max / median ratio, sorted from largest sd to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep cells_train, and replace the summary with one row per predictor showing its minimum, median, maximum, standard deviation, and ratio of maximum to median, sorted by standard deviation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -187,11 +189,11 @@ cells_train |>
 
 ###
 
-Standard deviations span nearly two orders of magnitude—from `220.` for `area_ch_1` down to `5.56` for `eq_circ_diam_ch_1`—and `avg_inten_ch_1` reaches `19.6` times its median (`1,222.` vs `62.2`). Because radial basis function kernels compute squared Euclidean distances and dot products, unscaled skewed predictors would let `area_ch_1` and `avg_inten_ch_1` dominate the kernel.
+Standard deviations run from 220 for `area_ch_1` down to 5.56 for `eq_circ_diam_ch_1`. The RBF kernel works with distances between points, so unscaled predictors like `area_ch_1` would dominate it.
 
 ### Exercise 3
 
-Add the support vector machine modeling objects to your chunk: a **[recipes](https://recipes.tidymodels.org/)** recipe `svm_rec` predicting `class` from all predictors in `cells_train` using a Yeo-Johnson transformation followed by z-score normalization on all numeric predictors, a **[parsnip](https://parsnip.tidymodels.org/)** radial basis function SVM classification specification `svm_spec` on the `"kernlab"` engine with both `cost` and `rbf_sigma` marked for tuning, a **[workflows](https://workflows.tidymodels.org/)** workflow `svm_wflow` combining them, and a **[dials](https://dials.tidymodels.org/)** parameter set `svm_param` extracted from `svm_wflow` with `cost` bounded on `[-2, 5]` (base-2 log scale) and `rbf_sigma` bounded on `[-4, 0]` (base-10 log scale). Display a two-row table showing each parameter's `id`, `name`, `lower` bound, `upper` bound, and transformation name `trans`. Render.
+Add the modeling objects to your chunk: a recipe that applies a Yeo-Johnson transformation and normalizes the predictors, an RBF support vector machine that tunes `cost` and `rbf_sigma`, a workflow called `svm_wflow`, and its parameter set, `svm_param`. Show each parameter's range. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -199,7 +201,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-3
 #| echo: false
 learnr2::question(
-  "Add the support vector machine modeling objects to your chunk: a recipes recipe svm_rec predicting class from all predictors in cells_train using a Yeo-Johnson transformation followed by z-score normalization on all numeric predictors, a parsnip radial basis function SVM classification specification svm_spec on the \"kernlab\" engine with both cost and rbf_sigma marked for tuning, a workflows workflow svm_wflow combining them, and a dials parameter set svm_param extracted from svm_wflow with cost bounded on [-2, 5] (base-2 log scale) and rbf_sigma bounded on [-4, 0] (base-10 log scale). Display a two-row table showing each parameter's id, name, lower bound, upper bound, and transformation name trans. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add the modeling objects to your chunk: a recipe that applies a Yeo-Johnson transformation and normalizes the predictors, an RBF support vector machine that tunes cost and rbf_sigma, a workflow called svm_wflow, and its parameter set, svm_param. Show each parameter's range. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -238,13 +240,15 @@ svm_param |>
   select(id, name, lower, upper, trans)
 ```
 
+The rest of this tutorial uses these objects. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Notice the two distinct logarithmic scales used by **dials**: `cost` varies on a `log-2` scale from $2^{-2} = 0.25$ to $2^5 = 32$, whereas `rbf_sigma` varies on a `log-10` scale from $10^{-4} = 0.0001$ to $10^{0} = 1$.
+**[dials](https://dials.tidymodels.org/)** keeps these two parameters on different log scales: base 2 for `cost` and base 10 for `rbf_sigma`. Here `cost` runs from 0.25 to 32.
 
 ### Exercise 4
 
-Iterative search methods require at least a few evaluated parameter combinations before fitting their first model or taking their first step. Add 5-fold stratified cross-validation resamples `cell_folds` on `cells_train` with random seed `1401`, define an ROC AUC metric set `roc_res` via **[yardstick](https://yardstick.tidymodels.org/)** and **[rsample](https://rsample.tidymodels.org/)**, create a $2 \times 2$ regular starting grid `start_grid` in the lower-left flat region (`cost` on `[-2, 0]` and `rbf_sigma` on `[-3.5, -2.5]`), evaluate `svm_wflow` across `start_grid` into `svm_initial` with random seed `1402`, and display its resampled metrics. Render.
+With seed 1401, make 5 folds of `cells_train`, called `cell_folds`. Then, with seed 1402, evaluate `svm_wflow` by ROC AUC on a 2-by-2 starting grid in the lower-left corner of the parameter space, and save the results as `svm_initial`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -252,7 +256,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-4
 #| echo: false
 learnr2::question(
-  "Iterative search methods require at least a few evaluated parameter combinations before fitting their first model or taking their first step. Add 5-fold stratified cross-validation resamples cell_folds on cells_train with random seed 1401, define an ROC AUC metric set roc_res via yardstick and rsample, create a 2 x 2 regular starting grid start_grid in the lower-left flat region (cost on [-2, 0] and rbf_sigma on [-3.5, -2.5]), evaluate svm_wflow across start_grid into svm_initial with random seed 1402, and display its resampled metrics. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With seed 1401, make 5 folds of cells_train, called cell_folds. Then, with seed 1402, evaluate svm_wflow by ROC AUC on a 2-by-2 starting grid in the lower-left corner of the parameter space, and save the results as svm_initial. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -281,13 +285,15 @@ svm_initial <- svm_wflow |>
 collect_metrics(svm_initial)
 ```
 
+The rest of this tutorial uses these objects. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Three of the four starting points sit on a flat plateau at `0.786` ROC AUC (`std_err = 0.0240`), while only the upper-right corner (`cost = 1`, `rbf_sigma = 0.00316`) nudges upward to `0.804`—giving a Gaussian process model its initial clue about which direction improves performance.
+Iterative search needs a few evaluated candidates before its first step. Three of these four sit on a flat plateau at 0.786, and only one corner rises to 0.804, which gives the search its first clue.
 
 ### Exercise 5
 
-Before launching Bayesian optimization, examine how a Gaussian process (GP) predictive distribution and an *acquisition function* score untested candidates using Section 14.2's two-candidate comparison (Table 14.2). At the bottom of your chunk, construct a two-row tibble for candidates `"A"` (`.mean = 0.90`, `.sd = 0.020`) and `"B"` (`.mean = 0.89`, `.sd = 0.005`), compute predictive `variance` (`.sd^2`), and score both candidates using a one-standard-deviation upper confidence bound (`kappa = 1`) and expected improvement relative to a current best ROC AUC of `0.88`. Render.
+At the bottom of your chunk, score two candidates from the chapter: A, with predicted mean 0.90 and standard deviation 0.020, and B, with 0.89 and 0.005. Use an upper confidence bound of one standard deviation and expected improvement over a current best of 0.88. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -295,7 +301,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-5
 #| echo: false
 learnr2::question(
-  "Before launching Bayesian optimization, examine how a Gaussian process (GP) predictive distribution and an acquisition function score untested candidates using Section 14.2's two-candidate comparison (Table 14.2). At the bottom of your chunk, construct a two-row tibble for candidates \"A\" (.mean = 0.90, .sd = 0.020) and \"B\" (.mean = 0.89, .sd = 0.005), compute predictive variance (.sd^2), and score both candidates using a one-standard-deviation upper confidence bound (kappa = 1) and expected improvement relative to a current best ROC AUC of 0.88. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "At the bottom of your chunk, score two candidates from the chapter: A, with predicted mean 0.90 and standard deviation 0.020, and B, with 0.89 and 0.005. Use an upper confidence bound of one standard deviation and expected improvement over a current best of 0.88. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -322,11 +328,11 @@ gp_two |>
 
 ###
 
-Candidate `"A"` lies farther from previously sampled points, giving it 16 times the predictive variance of `"B"` (`0.000400` vs `0.000025`) along with a higher mean (`0.90` vs `0.89`), so both acquisition functions strongly prefer `"A"` (`exp_imp = 0.0217` vs `0.0100`).
+An *acquisition function* scores untested candidates from the Gaussian process's predicted mean and uncertainty. Candidate A has both the higher mean and 16 times the variance, so both functions prefer it.
 
 ### Exercise 6
 
-Now test the subtle exploration-exploitation trade-off from Table 14.3 of the chapter, where candidate `"0.10"` has a slightly *better* mean (`0.8679`) than the current best (`0.8659`) with tight uncertainty (`.sd = 0.0110`), while candidate `"0.25"` has a *worse* mean (`0.8580`) but wide uncertainty (`.sd = 0.0485`) in an unsampled region. Replace that bottom table so it computes each candidate's normal probability of beating `0.8659` (`prob_improve`) alongside its expected improvement (`exp_imp`). Render.
+Replace that table with the chapter's harder case: candidate 0.10 has predicted mean 0.8679 and standard deviation 0.0110, and candidate 0.25 has 0.8580 and 0.0485. Compute each one's probability of beating the current best of 0.8659, and its expected improvement. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -334,7 +340,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-6
 #| echo: false
 learnr2::question(
-  "Now test the subtle exploration-exploitation trade-off from Table 14.3 of the chapter, where candidate \"0.10\" has a slightly better mean (0.8679) than the current best (0.8659) with tight uncertainty (.sd = 0.0110), while candidate \"0.25\" has a worse mean (0.8580) but wide uncertainty (.sd = 0.0485) in an unsampled region. Replace that bottom table so it computes each candidate's normal probability of beating 0.8659 (prob_improve) alongside its expected improvement (exp_imp). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace that table with the chapter's harder case: candidate 0.10 has predicted mean 0.8679 and standard deviation 0.0110, and candidate 0.25 has 0.8580 and 0.0485. Compute each one's probability of beating the current best of 0.8659, and its expected improvement. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -360,11 +366,11 @@ gp_tradeoff |>
 
 ###
 
-Pure exploitation picks `"0.10"` because it beats `0.8659` with `57.2%` probability versus `43.5%` for `"0.25"`, yet expected improvement weights improvements by their *magnitude* and gives `"0.25"` nearly triple the score (`0.0157` vs `0.00546`) because its wide upper tail reaches much higher potential $R^2$ or ROC AUC values.
+Candidate 0.10 is more likely to beat the current best, but expected improvement also weighs how large the gain might be, and it favors 0.25 nearly three to one. Picking the safe bet is *exploitation*, and trying the uncertain region is *exploration*.
 
 ### Exercise 7
 
-Now run Gaussian process Bayesian optimization on `svm_wflow` across `cell_folds` for `5` iterations with random seed `1403`, passing `svm_initial` as the initial results, `svm_param` for the parameter bounds, `roc_res` for the metric, and silent Bayesian control settings (`verbose = FALSE` and `verbose_iter = FALSE`). Store the result in `svm_bo` and display its 5 best configurations. Render.
+Replace the table so that, with seed 1403, it runs 5 iterations of Bayesian optimization on `svm_wflow`, starting from `svm_initial` and using `svm_param`. Save the result as `svm_bo`, and show its 5 best candidates. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -372,7 +378,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-7
 #| echo: false
 learnr2::question(
-  "Now run Gaussian process Bayesian optimization on svm_wflow across cell_folds for 5 iterations with random seed 1403, passing svm_initial as the initial results, svm_param for the parameter bounds, roc_res for the metric, and silent Bayesian control settings (verbose = FALSE and verbose_iter = FALSE). Store the result in svm_bo and display its 5 best configurations. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the table so that, with seed 1403, it runs 5 iterations of Bayesian optimization on svm_wflow, starting from svm_initial and using svm_param. Save the result as svm_bo, and show its 5 best candidates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -399,11 +405,11 @@ show_best(svm_bo, metric = "roc_auc", n = 5)
 
 ###
 
-In just 5 sequential evaluations beyond the starting grid, Bayesian optimization lifts cross-validated ROC AUC from `0.804` (`pre0_mod4_post0`, `.iter = 0`) to `0.863` at iteration `5` (`cost = 32.0`, `rbf_sigma = 0.00489`) while tightening the fold-to-fold standard error from `0.0223` to `0.0141`.
+In just 5 steps beyond the starting grid, Bayesian optimization lifts the cross-validated ROC AUC from 0.804 to 0.863.
 
 ### Exercise 8
 
-Keep `svm_bo` in your chunk and replace the final table so that it summarizes `svm_bo`'s resampled metrics by iteration `.iter` (`0` through `5`), reporting the number of candidates `n_candidates`, best ROC AUC `best_iter_auc`, corresponding `cost_at_best` and `sigma_at_best`, and cumulative running maximum `running_best_auc` ordered by `.iter`. Render.
+Keep `svm_bo`, and replace the table with one row per iteration showing the number of candidates, the best ROC AUC with its `cost` and `rbf_sigma`, and the running best so far. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -411,7 +417,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-8
 #| echo: false
 learnr2::question(
-  "Keep svm_bo in your chunk and replace the final table so that it summarizes svm_bo's resampled metrics by iteration .iter (0 through 5), reporting the number of candidates n_candidates, best ROC AUC best_iter_auc, corresponding cost_at_best and sigma_at_best, and cumulative running maximum running_best_auc ordered by .iter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep svm_bo, and replace the table with one row per iteration showing the number of candidates, the best ROC AUC with its cost and rbf_sigma, and the running best so far. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -436,11 +442,11 @@ collect_metrics(svm_bo) |>
 
 ###
 
-Iteration `1` explores the far upper-right boundary (`cost = 31.4`, `rbf_sigma = 0.914`) and scores `0.768`, teaching the Gaussian process that very large `rbf_sigma` overfits so iteration `2` immediately pivots to `rbf_sigma = 0.000748` (`0.852`) and iteration `5` refines the ridge peak at `0.863`.
+Iteration 1 tries the far upper-right corner of the space and scores only 0.768. Having learned that a very large `rbf_sigma` does poorly, the search moves to much smaller values and reaches 0.852 at iteration 2.
 
 ### Exercise 9
 
-Compare the hyperparameter ranges explored during `"Initial grid"` (`.iter == 0`) versus `"Bayesian search"` (`.iter > 0`) in `svm_bo`, summarizing configuration count `n_configs`, median and maximum `cost`, median and maximum `rbf_sigma`, and `best_auc` for each phase. Render.
+Replace the table with a comparison of the starting grid (iteration 0) and the Bayesian iterations in `svm_bo`: the number of candidates, the median and largest `cost` and `rbf_sigma`, and the best ROC AUC. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -448,7 +454,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: bayesian-optimization-with-support-vector-machines-9
 #| echo: false
 learnr2::question(
-  "Compare the hyperparameter ranges explored during \"Initial grid\" (.iter == 0) versus \"Bayesian search\" (.iter > 0) in svm_bo, summarizing configuration count n_configs, median and maximum cost, median and maximum rbf_sigma, and best_auc for each phase. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the table with a comparison of the starting grid (iteration 0) and the Bayesian iterations in svm_bo: the number of candidates, the median and largest cost and rbf_sigma, and the best ROC AUC. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -474,11 +480,11 @@ collect_metrics(svm_bo) |>
 
 ###
 
-Bayesian optimization frequently probes parameter boundaries early because predictive variance is highest far from observed data, pushing median `cost` from `0.625` in the starting grid up to `31.4` (near the $2^5 = 32$ boundary) and raising `best_auc` by `0.059`.
+Bayesian optimization often probes the edges of the space early, because uncertainty is highest far from the points already observed. The median `cost` jumps from 0.625 in the starting grid to 31.4, near the upper limit of 32.
 
 ### Exercise 10
 
-Replace that summary at the bottom of your chunk with an exploratory progress plot of `svm_bo` showing cross-validated ROC AUC (points with one-standard-error vertical intervals) across `.iter` from `0` to `5`, matching Figure 14.6 of the chapter. Render.
+Replace the table with the built-in plot of `svm_bo` that shows ROC AUC, with error bars, at each iteration. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -486,7 +492,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: bayesian-optimization-with-support-vector-machines-10
 #| echo: false
 learnr2::question(
-  "Replace that summary at the bottom of your chunk with an exploratory progress plot of svm_bo showing cross-validated ROC AUC (points with one-standard-error vertical intervals) across .iter from 0 to 5, matching Figure 14.6 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with the built-in plot of svm_bo that shows ROC AUC, with error bars, at each iteration. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -505,11 +511,11 @@ autoplot(svm_bo, type = "performance")
 
 ###
 
-Plotting ROC AUC by iteration reveals the two-step rhythm of expected improvement: an exploratory dip at iteration `1` (`0.768`) shrinks uncertainty in the upper corner, unlocking steady high-performing draws from `0.834` to `0.863` across iterations `2` through `5`.
+The dip at iteration 1, to 0.768, is the price of exploring an unknown corner. Every later iteration scores well, between 0.834 and 0.863.
 
 ### Exercise 11
 
-Replace that rough progress plot with a polished two-dimensional parameter-space plot of all 9 evaluated configurations in `svm_bo`: map `cost` to a base-2 logarithmic x-axis and `rbf_sigma` to a base-10 logarithmic y-axis, color points by mean ROC AUC using viridis, distinguish `"Initial Grid"` vs `"Bayesian Iteration"` by point shape, label Bayesian iterations `1` through `5` next to their points, and add a clear title, a takeaway subtitle citing the ROC AUC jump from `0.804` to `0.863`, human-readable axis and legend titles, a source caption (`Source: Hill et al. (2007) cell segmentation data via modeldata`), and a minimal theme. Render.
+Replace the plot with a scatterplot of the 9 candidates in `svm_bo`: `cost` and `rbf_sigma` on log axes, color for ROC AUC, shape for search phase, and iteration labels. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -517,7 +523,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: bayesian-optimization-with-support-vector-machines-11
 #| echo: false
 learnr2::question(
-  "Replace that rough progress plot with a polished two-dimensional parameter-space plot of all 9 evaluated configurations in svm_bo: map cost to a base-2 logarithmic x-axis and rbf_sigma to a base-10 logarithmic y-axis, color points by mean ROC AUC using viridis, distinguish \"Initial Grid\" vs \"Bayesian Iteration\" by point shape, label Bayesian iterations 1 through 5 next to their points, and add a clear title, a takeaway subtitle citing the ROC AUC jump from 0.804 to 0.863, human-readable axis and legend titles, a source caption (Source: Hill et al. (2007) cell segmentation data via modeldata), and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the plot with a scatterplot of the 9 candidates in svm_bo: cost and rbf_sigma on log axes, color for ROC AUC, shape for search phase, and iteration labels. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -556,9 +562,34 @@ collect_metrics(svm_bo) |>
 
 ###
 
-Even when a Gaussian process surrogate is inaccurate in the first two iterations, its uncertainty-weighted expected improvement steers candidates out of the flat lower-left plateau toward the high-performance diagonal ridge (`0.852` at iterations `2` and `4`, and `0.863` at iteration `5`).
+Even when the Gaussian process is inaccurate at first, expected improvement steers the search out of the flat lower-left plateau. The best candidates lie along a diagonal ridge of high performance.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: bayesian-optimization-with-support-vector-machines-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the 9 support vector machine candidates that Bayesian optimization evaluated, placed by cost and rbf_sigma and colored by ROC AUC. The search leaves the starting grid in the lower left and reaches a best ROC AUC of 0.863, up from 0.804.
+
+###
+
+A *Gaussian process* is the surrogate model behind this search. It predicts both the mean and the uncertainty of ROC AUC at every untested point.
+
+### Exercise 13
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -569,7 +600,7 @@ Add Bayesian optimization SVM analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: bayesian-optimization-with-support-vector-machines-12
+#| label: bayesian-optimization-with-support-vector-machines-13
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add Bayesian optimization SVM analysis In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -587,15 +618,19 @@ a4c91e2 (HEAD -> main, origin/main) Add Bayesian optimization SVM analysis
 
 ###
 
-When seeding `tune_bayes()` with an initial grid in practice, a space-filling design usually outperforms a regular grid because non-overlapping coordinate projections give the Gaussian process richer distance information in early iterations.
+A space-filling starting grid usually serves Bayesian optimization better than a regular one, because it gives the Gaussian process more varied distances to learn from.
 
 ## Simulated annealing and search comparison
 
-*Simulated annealing* is a global, derivative-free search routine inspired by the cooling of metal: instead of fitting a surrogate model over the whole space, it takes small random steps in a local neighborhood and probabilistically accepts occasional drops in performance so the search can escape flat plateaus or local optima.
+*Simulated annealing*, inspired by the cooling of metal, takes small random steps through the parameter space. It sometimes accepts a worse candidate, so that the search can escape flat regions and local optima.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that evaluates the simulated annealing acceptance probability $\Pr[\text{accept}] = \exp(c \times D_i \times i)$—where $i$ is the iteration, $c$ is `cooling_coef`, and $D_i = 100 \times (\text{candidate} - \text{best}) / \text{best} < 0$ is the percent performance change—for a suboptimal candidate with ROC AUC `0.84` against current best `0.86` across iterations `1`, `10`, `20`, and `35` and cooling coefficients `0.01`, `0.02` (the **finetune** default), and `0.05`, reshaped with iterations across the columns. Render.
+Start a new chunk that computes the probability that simulated annealing accepts a candidate with ROC AUC 0.84 when the best is 0.86:
+
+$$\Pr[\text{accept}] = \exp(c \times D_i \times i)$$
+
+Here $D_i$ is the percent change in performance, $i$ is the iteration, and $c$ is the cooling coefficient. Use iterations 1, 10, 20, and 35 and coefficients 0.01, 0.02, and 0.05, with iterations as columns. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -603,7 +638,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: simulated-annealing-and-search-comparison-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that evaluates the simulated annealing acceptance probability Pr[accept] = exp(c * D_i * i)—where i is the iteration, c is cooling_coef, and D_i = 100 * (candidate - best) / best < 0 is the percent performance change—for a suboptimal candidate with ROC AUC 0.84 against current best 0.86 across iterations 1, 10, 20, and 35 and cooling coefficients 0.01, 0.02 (the finetune default), and 0.05, reshaped with iterations across the columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that computes the probability that simulated annealing accepts a candidate with ROC AUC 0.84 when the best is 0.86: Pr[accept] = exp(c * D_i * i). Here D_i is the percent change in performance, i is the iteration, and c is the cooling coefficient. Use iterations 1, 10, 20, and 35 and coefficients 0.01, 0.02, and 0.05, with iterations as columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -628,11 +663,11 @@ expand_grid(
 
 ###
 
-A dip from `0.86` to `0.84` (`-2.33%`) is accepted `95.5%` of the time at iteration `1` under the default `cooling_coef = 0.02`, falling to `39.4%` by iteration `20` and `19.6%` by iteration `35`, whereas a steeper `cooling_coef = 0.05` slashes acceptance to `1.71%` by iteration `35`.
+Under the **finetune** default coefficient of 0.02, this drop is accepted 95.5% of the time at iteration 1 but only 19.6% of the time by iteration 35. The search grows pickier as it goes.
 
 ### Exercise 2
 
-Replace the code in that chunk so that it evaluates `accept_prob = exp(cooling_coef * (-pct_loss) * iteration)` across cooling coefficients `0.01`, `0.02`, and `0.03`, percent losses `2`, `5`, and `8`, and iterations `1` through `40`, summarizing for each `(cooling_coef, pct_loss)` pair the latest iteration where `accept_prob >= 0.25` (`last_iter_ge_25pct`) and the acceptance probability at iteration `20` (`prob_at_iter_20`). Render.
+Replace the code with a table for cooling coefficients of 0.01, 0.02, and 0.03 and percent losses of 2, 5, and 8, over iterations 1 to 40. Show the last iteration with at least a 25% chance of acceptance, and the chance at iteration 20. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -640,7 +675,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: simulated-annealing-and-search-comparison-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that it evaluates accept_prob = exp(cooling_coef * (-pct_loss) * iteration) across cooling coefficients 0.01, 0.02, and 0.03, percent losses 2, 5, and 8, and iterations 1 through 40, summarizing for each (cooling_coef, pct_loss) pair the latest iteration where accept_prob >= 0.25 (last_iter_ge_25pct) and the acceptance probability at iteration 20 (prob_at_iter_20). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with a table for cooling coefficients of 0.01, 0.02, and 0.03 and percent losses of 2, 5, and 8, over iterations 1 to 40. Show the last iteration with at least a 25% chance of acceptance, and the chance at iteration 20. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -666,11 +701,11 @@ expand_grid(
 
 ###
 
-Under `cooling_coef = 0.02`, a mild `2%` performance dip keeps at least a `25%` acceptance chance through iteration `34` (`44.9%` at iteration `20`), whereas a steep `8%` drop falls below `25%` after iteration `8` (`4.08%` at iteration `20`).
+With the default coefficient, a small 2% loss keeps at least a 25% chance of acceptance through iteration 34. An 8% loss falls below that after just 8 iterations.
 
 ### Exercise 3
 
-Replace that table with a faceted raster heatmap of simulated annealing acceptance probability across iterations `1` through `50` on the x-axis and integer percent losses `1` through `10` on the y-axis, faceted by `cooling_coef` (`0.01`, `0.02`, and `0.03`), reproducing Figure 14.7 of the chapter. Render.
+Replace the table with a heatmap of the acceptance probability for iterations 1 to 50 and percent losses of 1 to 10, with one panel for each cooling coefficient: 0.01, 0.02, and 0.03. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -678,7 +713,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: simulated-annealing-and-search-comparison-3
 #| echo: false
 learnr2::question(
-  "Replace that table with a faceted raster heatmap of simulated annealing acceptance probability across iterations 1 through 50 on the x-axis and integer percent losses 1 through 10 on the y-axis, faceted by cooling_coef (0.01, 0.02, and 0.03), reproducing Figure 14.7 of the chapter. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a heatmap of the acceptance probability for iterations 1 to 50 and percent losses of 1 to 10, with one panel for each cooling coefficient: 0.01, 0.02, and 0.03. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -712,19 +747,44 @@ expand_grid(
 
 ###
 
-Lowering `cooling_coef` widens the bright lower-left wedge so the search tolerates temporary setbacks longer, while raising `cooling_coef` cools the walk rapidly so late iterations accept almost exclusively improvements.
+A smaller cooling coefficient widens the bright lower-left wedge, so the search tolerates setbacks for longer. A larger one cools the search quickly, so late iterations accept almost nothing but improvements.
 
 ### Exercise 4
 
-Generalized simulated annealing perturbs continuous hyperparameters within a local radius on `[0, 1]`-scaled coordinates—by default fluctuating between `0.05` and `0.15` in **finetune**. Replace the heatmap code with a three-row table for radii `0.05`, `0.10`, and `0.15` showing the minimum and maximum single-step values around `cost = 2` ($\log_2 = 1$ on `[-2, 5]`, span `7`) and `rbf_sigma = 0.001` ($\log_{10} = -3$ on `[-4, 0]`, span `4`). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, how does simulated annealing decide whether to accept a worse candidate?
 
 ```{r}
 #| label: simulated-annealing-and-search-comparison-4
 #| echo: false
 learnr2::question(
-  "Generalized simulated annealing perturbs continuous hyperparameters within a local radius on [0, 1]-scaled coordinates—by default fluctuating between 0.05 and 0.15 in finetune. Replace the heatmap code with a three-row table for radii 0.05, 0.10, and 0.15 showing the minimum and maximum single-step values around cost = 2 (log-2 = 1 on [-2, 5], span 7) and rbf_sigma = 0.001 (log-10 = -3 on [-4, 0], span 4). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, how does simulated annealing decide whether to accept a worse candidate?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+It accepts a worse candidate with a probability that shrinks as the loss grows and as the iterations go on. A larger cooling coefficient makes that probability shrink faster.
+
+###
+
+Simulated annealing never fits a model of the whole parameter space. Each step costs only the resampling of one new candidate.
+
+### Exercise 5
+
+Replace the heatmap with a table showing how far one simulated annealing step can move from `cost` = 2 and `rbf_sigma` = 0.001, for radii of 0.05, 0.10, and 0.15 of each parameter's log range. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-annealing-and-search-comparison-5
+#| echo: false
+learnr2::question(
+  "Replace the heatmap with a table showing how far one simulated annealing step can move from cost = 2 and rbf_sigma = 0.001, for radii of 0.05, 0.10, and 0.15 of each parameter's log range. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -733,7 +793,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-4-answer
+#| label: simulated-annealing-and-search-comparison-5-answer
 #| echo: true
 tibble(radius = c(0.05, 0.10, 0.15)) |>
   mutate(
@@ -746,19 +806,19 @@ tibble(radius = c(0.05, 0.10, 0.15)) |>
 
 ###
 
-At a normalized radius of `0.05` to `0.15`, a single perturbation around `cost = 2` stays within `[0.966, 4.14]` and `rbf_sigma = 0.001` stays within `[0.000251, 0.00398]`, meaning it takes roughly 7 to 10 consecutive steps to cross the full parameter space from one boundary to the other.
+**finetune** picks each step's radius between 0.05 and 0.15 of the range by default. At that size, crossing the whole parameter space takes roughly 7 to 10 steps.
 
-### Exercise 5
+### Exercise 6
 
-Replace that table so your chunk runs generalized simulated annealing (`svm_sa`) on `svm_wflow` across `cell_folds` for `8` iterations with random seed `1404`, starting from `svm_initial` within `svm_param`, optimizing `roc_res` with silent control settings (`verbose = FALSE`, `verbose_iter = FALSE`, `restart = 5L`, and `no_improve = 8L`), and displays the top 5 configurations. Render.
+Replace the table so that, with seed 1404, it runs 8 iterations of simulated annealing on `svm_wflow`, starting from `svm_initial`, using `svm_param`, and restarting after 5 iterations without improvement. Save the result as `svm_sa`, and show its 5 best candidates. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-5
+#| label: simulated-annealing-and-search-comparison-6
 #| echo: false
 learnr2::question(
-  "Replace that table so your chunk runs generalized simulated annealing (svm_sa) on svm_wflow across cell_folds for 8 iterations with random seed 1404, starting from svm_initial within svm_param, optimizing roc_res with silent control settings (verbose = FALSE, verbose_iter = FALSE, restart = 5L, and no_improve = 8L), and displays the top 5 configurations. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the table so that, with seed 1404, it runs 8 iterations of simulated annealing on svm_wflow, starting from svm_initial, using svm_param, and restarting after 5 iterations without improvement. Save the result as svm_sa, and show its 5 best candidates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -767,7 +827,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-5-answer
+#| label: simulated-annealing-and-search-comparison-6-answer
 #| echo: true
 set.seed(1404)
 svm_sa <- svm_wflow |>
@@ -790,19 +850,19 @@ show_best(svm_sa, metric = "roc_auc", n = 5)
 
 ###
 
-Every one of the top 5 simulated annealing configurations comes from new search steps (`Iter3`, `Iter4`, `Iter5`, `Iter7`, and `Iter8`), peaking at `0.862` ROC AUC (`std_err = 0.0139`) at iteration `4` (`cost = 2.43`, `rbf_sigma = 0.0254`).
+All 5 of the best candidates come from new search steps, not from the starting grid. The best reaches a ROC AUC of 0.862 at iteration 4.
 
-### Exercise 6
+### Exercise 7
 
-Keep `svm_sa` defined in your chunk and replace the bottom display so that it prints the step-by-step simulated annealing walk across iterations `1` through `8`, showing `.iter`, `cost`, `rbf_sigma`, `mean` ROC AUC, `gain_vs_init` relative to the initial grid's best (`0.804`), and `running_best` across all evaluations from `.iter = 0` onward. Render.
+Keep `svm_sa`, and replace the display with its walk, one row per iteration from 1 to 8, showing `cost`, `rbf_sigma`, ROC AUC, the gain over the starting grid's best, and the running best. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-6
+#| label: simulated-annealing-and-search-comparison-7
 #| echo: false
 learnr2::question(
-  "Keep svm_sa defined in your chunk and replace the bottom display so that it prints the step-by-step simulated annealing walk across iterations 1 through 8, showing .iter, cost, rbf_sigma, mean ROC AUC, gain_vs_init relative to the initial grid's best (0.804), and running_best across all evaluations from .iter = 0 onward. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep svm_sa, and replace the display with its walk, one row per iteration from 1 to 8, showing cost, rbf_sigma, ROC AUC, the gain over the starting grid's best, and the running best. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -811,7 +871,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-6-answer
+#| label: simulated-annealing-and-search-comparison-7-answer
 #| echo: true
 init_best <- max(collect_metrics(svm_initial)$mean)
 
@@ -825,19 +885,19 @@ collect_metrics(svm_sa) |>
 
 ###
 
-Look at iteration `1`: `mean` dips slightly below the initial best (`0.795` vs `0.804`, `gain_vs_init = -0.00912`), gets accepted probabilistically, and immediately enables consecutive ridge climbs to `0.808`, `0.845`, and `0.862` at iterations `2` through `4`.
+At iteration 1, ROC AUC dips to 0.795, below the starting best of 0.804, but the step is accepted anyway. From there the walk climbs to 0.862 by iteration 4.
 
-### Exercise 7
+### Exercise 8
 
-Quantify the structural difference between a surrogate-guided global search (`svm_bo`) and a local-neighborhood random walk (`svm_sa`). At the bottom of your chunk, stack the `.iter > 0` metrics from both searches, scale `cost` onto `[0, 1]` over `[-2, 5]` (base-2 log) and `rbf_sigma` onto `[0, 1]` over `[-4, 0]` (base-10 log), compute the Euclidean step distance `step_dist` from each iteration to the next within each method, and summarize step count `n_steps`, `mean_step_dist`, and `max_step_dist` by `method`. Render.
+Replace the display with a comparison of how far `svm_bo` and `svm_sa` move from one iteration to the next, with `cost` and `rbf_sigma` each scaled to run from 0 to 1 over their log ranges. Show the mean and largest step for each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-7
+#| label: simulated-annealing-and-search-comparison-8
 #| echo: false
 learnr2::question(
-  "Quantify the structural difference between a surrogate-guided global search (svm_bo) and a local-neighborhood random walk (svm_sa). At the bottom of your chunk, stack the .iter > 0 metrics from both searches, scale cost onto [0, 1] over [-2, 5] (base-2 log) and rbf_sigma onto [0, 1] over [-4, 0] (base-10 log), compute the Euclidean step distance step_dist from each iteration to the next within each method, and summarize step count n_steps, mean_step_dist, and max_step_dist by method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the display with a comparison of how far svm_bo and svm_sa move from one iteration to the next, with cost and rbf_sigma each scaled to run from 0 to 1 over their log ranges. Show the mean and largest step for each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -846,7 +906,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-7-answer
+#| label: simulated-annealing-and-search-comparison-8-answer
 #| echo: true
 bind_rows(
   collect_metrics(svm_bo) |> filter(.iter > 0) |> arrange(.iter) |> mutate(method = "Bayesian optimization"),
@@ -871,19 +931,19 @@ bind_rows(
 
 ###
 
-Simulated annealing moves in controlled local steps averaging `0.127` (`max_step_dist = 0.145`, matching **finetune**'s default `0.05`–`0.15` radius), whereas Bayesian optimization leaps nearly six times farther per step (`mean_step_dist = 0.741`, `max_step_dist = 1.16` almost corner-to-corner across the `[0, 1]^2` square).
+Simulated annealing takes small local steps, averaging 0.127. Bayesian optimization leaps nearly six times as far, sometimes almost from one corner of the space to the other.
 
-### Exercise 8
+### Exercise 9
 
-Compare cross-validated tuning results across `"Initial grid (2x2)"` (`svm_initial`), `"Bayesian optimization"` (`svm_bo`, `.iter > 0`), and `"Simulated annealing"` (`svm_sa`, `.iter > 0`), summarizing `n_evaluated`, `median_auc`, `best_auc`, `best_se`, `best_cost`, and `best_sigma` for each method. Render.
+Replace the display with a table that compares the starting grid, the Bayesian optimization iterations, and the simulated annealing iterations: the number of candidates, the median and best ROC AUC, and the `cost` and `rbf_sigma` of the best. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-8
+#| label: simulated-annealing-and-search-comparison-9
 #| echo: false
 learnr2::question(
-  "Compare cross-validated tuning results across \"Initial grid (2x2)\" (svm_initial), \"Bayesian optimization\" (svm_bo, .iter > 0), and \"Simulated annealing\" (svm_sa, .iter > 0), summarizing n_evaluated, median_auc, best_auc, best_se, best_cost, and best_sigma for each method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the display with a table that compares the starting grid, the Bayesian optimization iterations, and the simulated annealing iterations: the number of candidates, the median and best ROC AUC, and the cost and rbf_sigma of the best. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -892,7 +952,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-8-answer
+#| label: simulated-annealing-and-search-comparison-9-answer
 #| echo: true
 bind_rows(
   collect_metrics(svm_initial) |> mutate(method = "Initial grid (2x2)"),
@@ -912,19 +972,19 @@ bind_rows(
 
 ###
 
-Notice that the two iterative methods converge to essentially identical cross-validated ROC AUC (`0.863` vs `0.862`) at *different* points along the same diagonal trade-off ridge: Bayesian optimization pairs high `cost = 32.0` with smaller `rbf_sigma = 0.00489`, while simulated annealing pairs moderate `cost = 2.43` with larger `rbf_sigma = 0.0254`.
+The two methods reach almost the same ROC AUC, 0.863 and 0.862, at different points on the same diagonal ridge. Bayesian optimization pairs a high `cost` with a small `rbf_sigma`, while simulated annealing pairs a moderate `cost` with a larger one.
 
-### Exercise 9
+### Exercise 10
 
-Test whether those resampled gains hold up out of sample on the `1,010` held-out test cells (`case == "Test"` in `cells`). Finalize `svm_wflow` separately with the best configuration from `svm_initial`, `svm_bo`, and `svm_sa`, fit each finalized workflow on `cells_train`, and compute test-set ROC AUC on `cells_test` (using `.pred_PS` against `class`). Render.
+Replace the table so that it finalizes `svm_wflow` with the best candidate from each of `svm_initial`, `svm_bo`, and `svm_sa`, fits each on `cells_train`, and computes its ROC AUC on the 1,010 `"Test"` cells in `cells`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-9
+#| label: simulated-annealing-and-search-comparison-10
 #| echo: false
 learnr2::question(
-  "Test whether those resampled gains hold up out of sample on the 1,010 held-out test cells (case == \"Test\" in cells). Finalize svm_wflow separately with the best configuration from svm_initial, svm_bo, and svm_sa, fit each finalized workflow on cells_train, and compute test-set ROC AUC on cells_test (using .pred_PS against class). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the table so that it finalizes svm_wflow with the best candidate from each of svm_initial, svm_bo, and svm_sa, fits each on cells_train, and computes its ROC AUC on the 1,010 \"Test\" cells in cells. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -933,7 +993,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-9-answer
+#| label: simulated-annealing-and-search-comparison-10-answer
 #| echo: true
 cells_test <- cells |> filter(case == "Test")
 
@@ -959,19 +1019,19 @@ bind_rows(
 
 ###
 
-On the `1,010` untouched test cells, out-of-sample ROC AUC jumps from `0.796` for the starting grid to `0.867` for simulated annealing and `0.871` for Bayesian optimization—confirming that both ridge solutions generalize cleanly rather than overfitting the 5 cross-validation folds.
+On the test cells, ROC AUC rises from 0.796 for the starting grid to 0.867 for simulated annealing and 0.871 for Bayesian optimization. Both ridge solutions hold up on new data.
 
-### Exercise 10
+### Exercise 11
 
-Replace that test-set table with an exploratory line-and-point plot comparing each iteration's best ROC AUC and running cumulative best ROC AUC across `.iter` for `"Bayesian Optimization"` (`0` to `5`) and `"Simulated Annealing"` (`0` to `8`). Render.
+Replace the table with a plot of each iteration's best ROC AUC, as points, and the running best, as dashed lines, for `svm_bo` and `svm_sa`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-10
+#| label: simulated-annealing-and-search-comparison-11
 #| echo: false
 learnr2::question(
-  "Replace that test-set table with an exploratory line-and-point plot comparing each iteration's best ROC AUC and running cumulative best ROC AUC across .iter for \"Bayesian Optimization\" (0 to 5) and \"Simulated Annealing\" (0 to 8). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a plot of each iteration's best ROC AUC, as points, and the running best, as dashed lines, for svm_bo and svm_sa. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -982,7 +1042,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-10-answer
+#| label: simulated-annealing-and-search-comparison-11-answer
 #| echo: true
 #| fig-alt: "Line-and-point plot of iteration ROC AUC and dashed running-best ROC AUC across iterations 0 to 8 for Bayesian Optimization and Simulated Annealing. Bayesian Optimization jumps from 0.804 at iteration 0 to 0.852 at iteration 2 and 0.863 at iteration 5, while Simulated Annealing climbs steadily from 0.795 at iteration 1 to 0.862 at iteration 4."
 bind_rows(
@@ -999,19 +1059,19 @@ bind_rows(
 
 ###
 
-Bayesian optimization reaches `0.852` by iteration `2` via a global surrogate jump, whereas simulated annealing takes three local steps (`0.795`, `0.808`, `0.845`) before matching that ridge at iteration `4` (`0.862`).
+Bayesian optimization reaches 0.852 by iteration 2 with one big jump. Simulated annealing takes three smaller steps before it reaches the same ridge at iteration 4.
 
-### Exercise 11
+### Exercise 12
 
-Polish that comparison into a publication-ready chart: plot solid step lines for the running best cross-validated ROC AUC and points for each iteration's evaluated ROC AUC across integer iterations `0` through `8`, add a dotted horizontal reference line at the initial grid's best (`0.804`), set integer x-axis breaks `0:8`, and include a clear title, a takeaway subtitle citing both methods' cross-validated (`0.863` and `0.862`) and held-out test (`0.871` and `0.867`) ROC AUCs, human-readable axis and legend labels, a source caption (`Source: Hill et al. (2007) cell segmentation data via modeldata`), and a minimal theme. Render.
+Improve the plot: show the running best as step lines and each iteration's ROC AUC as points, with a dotted line at the starting grid's best of 0.804. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-11
+#| label: simulated-annealing-and-search-comparison-12
 #| echo: false
 learnr2::question(
-  "Polish that comparison into a publication-ready chart: plot solid step lines for the running best cross-validated ROC AUC and points for each iteration's evaluated ROC AUC across integer iterations 0 through 8, add a dotted horizontal reference line at the initial grid's best (0.804), set integer x-axis breaks 0:8, and include a clear title, a takeaway subtitle citing both methods' cross-validated (0.863 and 0.862) and held-out test (0.871 and 0.867) ROC AUCs, human-readable axis and legend labels, a source caption (Source: Hill et al. (2007) cell segmentation data via modeldata), and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot: show the running best as step lines and each iteration's ROC AUC as points, with a dotted line at the starting grid's best of 0.804. Add a title, a subtitle stating the takeaway, a caption naming the source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1022,7 +1082,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: simulated-annealing-and-search-comparison-11-answer
+#| label: simulated-annealing-and-search-comparison-12-answer
 #| echo: true
 #| fig-alt: "Polished step-and-point chart comparing cross-validated ROC AUC across iterations 0 to 8 for Bayesian Optimization and Simulated Annealing against a dotted baseline at 0.804. Both sequential methods climb nearly 6 percentage points above the initial 2x2 grid, reaching 0.863 (Bayesian Optimization, iteration 5) and 0.862 (Simulated Annealing, iteration 4)."
 bind_rows(
@@ -1050,13 +1110,38 @@ bind_rows(
 
 ###
 
-In practice, combining a modest space-filling initial grid with either `tune_bayes()` or `tune_sim_anneal()` lets you locate narrow high-performing hyperparameter ridges with a fraction of the model fits required by dense grid search.
+A small starting grid plus either iterative method finds a narrow, high-performing ridge with a fraction of the model fits that a dense grid would need.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: simulated-annealing-and-search-comparison-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic tracks the best cross-validated ROC AUC at each iteration for Bayesian optimization and simulated annealing, against a dotted line at the starting grid's 0.804. Both climb to about 0.863, but Bayesian optimization jumps up sooner, while simulated annealing climbs in smaller steps.
+
+###
+
+Each point on this plot costs 5 model fits, one for each fold. Saving iterations matters most when those fits are slow.
 
 ## Summary
 
-This tutorial covered [Chapter 14: Iterative Search](https://www.tmwr.org/iterative-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You have learned how to tune radial basis function support vector machines sequentially using Gaussian process Bayesian optimization, balance exploration and exploitation with acquisition functions, and navigate tuning landscapes globally with generalized simulated annealing.
+This tutorial covered [Chapter 14: Iterative Search](https://www.tmwr.org/iterative-search.html) from [*Tidy Modeling with R*](https://www.tmwr.org/) (1st edition, 2023) by Max Kuhn and Julia Silge. You tuned a support vector machine with Bayesian optimization, used acquisition functions to balance exploration and exploitation, and searched the same space with simulated annealing.
 
-For a deeper mathematical guide to Gaussian process surrogates and acquisition functions, read Frazier's tutorial "[A Tutorial on Bayesian Optimization](https://arxiv.org/abs/1807.02811)" (2018), and explore the **finetune** vignette "[Getting Started with finetune](https://finetune.tidymodels.org/articles/finetune.html)" for racing and simulated annealing options across larger **tidymodels** workflows.
+For more on Gaussian processes and acquisition functions, read Frazier's "[A Tutorial on Bayesian Optimization](https://arxiv.org/abs/1807.02811)" (2018). The **finetune** vignette, "[Getting Started with finetune](https://finetune.tidymodels.org/articles/finetune.html)", covers racing and simulated annealing.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1082,7 +1167,7 @@ Your answer should look like `https://github.com/your-github-username/iterative-
 
 ###
 
-Both `tune_bayes()` and `tune_sim_anneal()` return all completed iterations cleanly even if you interrupt execution early, making iterative search safe for expensive resampling budgets.
+Both iterative search methods return every completed iteration even if you stop them early. That makes them safe to use when resampling is expensive.
 
 ### Exercise 2
 
@@ -1110,7 +1195,7 @@ Your answer should look like `https://your-github-username.github.io/iterative-s
 
 ###
 
-Gaussian process Bayesian optimization excels when each resampling evaluation is costly and dimensionality is low, whereas generalized simulated annealing avoids surrogate-fitting overhead and navigates rough or mixed-type parameter spaces with lightweight local steps.
+Bayesian optimization works best when each evaluation is costly and there are few parameters. Simulated annealing skips the cost of fitting a surrogate model and copes with rough or mixed-type parameter spaces.
 
 ## Your Answers
 

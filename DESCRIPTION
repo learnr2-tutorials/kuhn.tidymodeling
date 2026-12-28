@@ -27,6 +27,7 @@ URL: https://learnr2-tutorials.github.io/kuhn.tidymodeling/, https://github.com/
 Imports:
     learnr2
 Suggests:
+    Cubist,
     DALEXtra,
     applicable,
     baguette,
@@ -38,15 +39,18 @@ Suggests:
     discrim,
     earth,
     embed,
+    fastICA,
     finetune,
     ggforce,
     glmnet,
     infer,
     kernlab,
+    klaR,
     knitr,
     lme4,
     modeldata,
     multilevelmod,
+    nnet,
     patchwork,
     poissonreg,
     probably,
@@ -64,7 +68,8 @@ Suggests:
     tidyr,
     tidyverse,
     tune,
-    workflowsets
+    workflowsets,
+    xgboost
 SystemRequirements: Quarto command line tool
     (https://github.com/quarto-dev/quarto-cli).
 Config/roxygen2/version: 8.1.2
